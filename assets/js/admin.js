@@ -20,7 +20,16 @@ const formatDateTime = (dateStr) => {
   }
 };
 
+const resolveAssetPath = (url) => {
+  if (!url) return '';
+  if (url.startsWith('data:') || url.startsWith('http://') || url.startsWith('https://') || url.startsWith('/') || url.startsWith('../')) {
+    return url;
+  }
+  return `../${url}`;
+};
+
 function AdminApp() {
+  const publicHomeHref = window.location.pathname.includes('/admin/') ? '../index.html' : 'index.html';
   const [auth, setAuth] = useState(window.ADMIN_BOOTSTRAP || { isAuth: false, user: null });
   const [email, setEmail] = useState('admin@maxiplus.ci');
   const [password, setPassword] = useState('admin123');
@@ -28,7 +37,7 @@ function AdminApp() {
   const [loginError, setLoginError] = useState('');
 
   // Sidebar Controls
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview', 'orders', 'products', 'machines', 'site_images'
+  const [activeTab, setActiveTab] = useState('overview'); // 'overview', 'orders', 'products', 'machines', 'brands', 'site_images'
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -38,6 +47,7 @@ function AdminApp() {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [machines, setMachines] = useState([]);
+  const [brands, setBrands] = useState([]);
   const [siteSettings, setSiteSettings] = useState({});
   const [dataLoading, setDataLoading] = useState(false);
 
@@ -47,8 +57,19 @@ function AdminApp() {
   const [editingProduct, setEditingProduct] = useState(null);
   const [machineModalOpen, setMachineModalOpen] = useState(false);
   const [editingMachine, setEditingMachine] = useState(null);
+  const [brandModalOpen, setBrandModalOpen] = useState(false);
+  const [editingBrand, setEditingBrand] = useState(null);
   const [deleteModal, setDeleteModal] = useState(null); // Pop-up de confirmation personnalisée
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // Formulaire Marque
+  const [brandForm, setBrandForm] = useState({
+    name: '',
+    description: '',
+    icon: '🚜',
+    image: '',
+    active: 1
+  });
 
   // Formulaire Produit
   const [prodForm, setProdForm] = useState({
@@ -81,6 +102,7 @@ function AdminApp() {
   const [orderFilter, setOrderFilter] = useState('all');
   const [orderSearch, setOrderSearch] = useState('');
   const [productSearch, setProductSearch] = useState('');
+  const [brandSearch, setBrandSearch] = useState('');
   const [globalSearch, setGlobalSearch] = useState('');
 
   // Notifications Toast
@@ -118,6 +140,12 @@ function AdminApp() {
       const mData = await mRes.json();
       if (mData.success) {
         setMachines(mData.machines || []);
+      }
+
+      const bRes = await fetch('../api/brands.php');
+      const bData = await bRes.json();
+      if (bData.success) {
+        setBrands(bData.brands || []);
       }
 
       const sRes = await fetch('../api/site_settings.php');
@@ -216,6 +244,15 @@ function AdminApp() {
         } else {
           alert(data.error || 'Erreur lors de la suppression');
         }
+      } else if (deleteModal.type === 'brand') {
+        const res = await fetch(`../api/brands.php?id=${deleteModal.id}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (data.success) {
+          setBrands(prev => prev.filter(b => b.id !== deleteModal.id));
+          showToast('Marque supprimée avec succès !');
+        } else {
+          alert(data.error || 'Erreur lors de la suppression');
+        }
       }
     } catch (err) {
       showToast('Erreur lors de la suppression', 'error');
@@ -305,6 +342,60 @@ function AdminApp() {
       refText: `${mach.brand} ${mach.model}`,
       client: mach.name,
       amount: mach.price_day
+    });
+  };
+
+  const handleSaveBrand = async (e) => {
+    e.preventDefault();
+    if (!brandForm.name.trim()) {
+      alert('Veuillez saisir le nom de la marque.');
+      return;
+    }
+    try {
+      const isEdit = !!editingBrand;
+      const res = await fetch('../api/brands.php', {
+        method: isEdit ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...brandForm, id: editingBrand?.id })
+      });
+      const data = await res.json();
+      if (data.success) {
+        showToast(data.message);
+        setBrandModalOpen(false);
+        setEditingBrand(null);
+        loadAllAdminData();
+      } else {
+        alert(data.error || 'Erreur enregistrement marque');
+      }
+    } catch (err) {
+      showToast('Erreur réseau', 'error');
+    }
+  };
+
+  const handleToggleBrandActive = async (brand) => {
+    const nextActive = brand.active ? 0 : 1;
+    try {
+      const res = await fetch('../api/brands.php', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: brand.id, active: nextActive })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setBrands(prev => prev.map(b => b.id === brand.id ? { ...b, active: nextActive } : b));
+        showToast(nextActive ? `${brand.name} affichée sur l'accueil` : `${brand.name} masquée de l'accueil`);
+      }
+    } catch (err) {
+      showToast('Erreur mise à jour marque', 'error');
+    }
+  };
+
+  const handleDeleteBrand = (brand) => {
+    setDeleteModal({
+      type: 'brand',
+      id: brand.id,
+      refText: `MARQUE #${brand.id}`,
+      client: brand.name
     });
   };
 
@@ -432,7 +523,7 @@ function AdminApp() {
           </form>
 
           <div className="text-center pt-2">
-            <a href="index.html" className="text-xs text-slate-500 hover:text-[#03300D] font-bold">
+            <a href={publicHomeHref} className="text-xs text-slate-500 hover:text-[#03300D] font-bold">
               ← Retour au site public
             </a>
           </div>
@@ -556,6 +647,15 @@ function AdminApp() {
                 )
               },
               {
+                id: 'brands',
+                label: 'Marque',
+                desc: 'Marques page d\'accueil',
+                count: brands.length,
+                icon: (
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" /></svg>
+                )
+              },
+              {
                 id: 'site_images',
                 label: 'Images du Site',
                 desc: 'Remplacement en direct',
@@ -599,7 +699,7 @@ function AdminApp() {
         {/* Pied de Sidebar : Site public & Déconnexion */}
         <div className="px-4 space-y-2 border-t border-white/10 pt-4">
           <a
-            href="index.html"
+            href={publicHomeHref}
             target="_blank"
             className={`w-full p-2.5 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 flex items-center gap-3 text-xs font-bold transition-all ${
               sidebarCollapsed ? 'justify-center' : ''
@@ -649,6 +749,7 @@ function AdminApp() {
                 {activeTab === 'orders' && "Gestion des Commandes"}
                 {activeTab === 'products' && "Catalogue des Pièces de Rechange"}
                 {activeTab === 'machines' && "Parc d'Engins en Location"}
+                {activeTab === 'brands' && "Gestion des Marques (Page d'Accueil)"}
                 {activeTab === 'site_images' && "Personnalisation & Images du Site"}
               </span>
             </div>
@@ -713,6 +814,25 @@ function AdminApp() {
                 className="px-4 py-2 rounded-xl btn-primary-mint text-xs font-black shadow-md flex items-center gap-1.5"
               >
                 <span>+ Nouvel Engin</span>
+              </button>
+            )}
+
+            {activeTab === 'brands' && (
+              <button 
+                onClick={() => {
+                  setEditingBrand(null);
+                  setBrandForm({
+                    name: '',
+                    description: 'Pièces & Engins BTP',
+                    icon: '🚜',
+                    image: '',
+                    active: 1
+                  });
+                  setBrandModalOpen(true);
+                }}
+                className="px-4 py-2 rounded-xl btn-primary-mint text-xs font-black shadow-md flex items-center gap-1.5"
+              >
+                <span>+ Nouvelle Marque</span>
               </button>
             )}
 
@@ -1069,7 +1189,7 @@ function AdminApp() {
                       <div>
                         <div className="flex items-center gap-3 mb-3">
                           <div className="w-14 h-14 rounded-xl bg-white p-1 border border-slate-200 flex-shrink-0 flex items-center justify-center">
-                            <img src={`../${prod.image}`} alt={prod.name} className="w-full h-full object-contain" />
+                            <img src={resolveAssetPath(prod.image)} alt={prod.name} className="w-full h-full object-contain" />
                           </div>
                           <div className="min-w-0 flex-1">
                             <div className="text-[10px] font-mono font-bold text-slate-400">{prod.ref}</div>
@@ -1152,7 +1272,7 @@ function AdminApp() {
                   <div key={mach.id} className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
                     <div>
                       <div className="aspect-video bg-[#03300D] p-4 flex items-center justify-center relative">
-                        <img src={`../${mach.image}`} alt={mach.name} className="w-full h-full object-contain" />
+                        <img src={resolveAssetPath(mach.image)} alt={mach.name} className="w-full h-full object-contain" />
                         <div className="absolute top-2 left-2 bg-black/60 text-white text-[10px] font-bold px-2 py-0.5 rounded">
                           {mach.brand} • {mach.model}
                         </div>
@@ -1224,7 +1344,140 @@ function AdminApp() {
             </div>
           )}
 
-          {/* 5. ONGLET : REMPLACEMENT DES IMAGES DU SITE */}
+          {/* 5. ONGLET : GESTION DES MARQUES (BANDES PAGE D'ACCUEIL) */}
+          {activeTab === 'brands' && (
+            <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 space-y-6 animate-fade-up">
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h3 className="text-lg font-extrabold text-[#03300D]">Marques Affichées sur la Page d'Accueil ({brands.length})</h3>
+                  <p className="text-xs text-slate-500">
+                    Ajoutez, modifiez ou masquez les marques affichées dans le bandeau défilant et le pied de page de l'accueil.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <input
+                    type="text"
+                    placeholder="Rechercher une marque..."
+                    value={brandSearch}
+                    onChange={(e) => setBrandSearch(e.target.value)}
+                    className="px-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#81B39D] outline-none"
+                  />
+                  <button
+                    onClick={() => {
+                      setEditingBrand(null);
+                      setBrandForm({
+                        name: '',
+                        description: 'Pièces & Engins BTP',
+                        icon: '🚜',
+                        image: '',
+                        active: 1
+                      });
+                      setBrandModalOpen(true);
+                    }}
+                    className="px-4 py-2 rounded-xl btn-primary-mint text-xs font-black shadow-md flex items-center gap-1.5"
+                  >
+                    <span>+ Ajouter une Marque</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Aperçu en direct du bandeau sombre */}
+              <div className="bg-[#011406] rounded-2xl p-4 border border-[#81B39D]/30 space-y-2">
+                <div className="text-[10px] font-black uppercase tracking-widest text-[#81B39D] flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                  <span>Aperçu des marques actives sur la page d'accueil ({brands.filter(b => b.active !== 0 && b.active !== false).length})</span>
+                </div>
+                <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
+                  {brands.filter(b => b.active !== 0 && b.active !== false).map(b => (
+                    <div key={b.id} className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/10 border border-white/15 text-white whitespace-nowrap flex-shrink-0">
+                      {b.image ? (
+                        <img src={resolveAssetPath(b.image)} alt={b.name} className="w-5 h-5 object-contain rounded bg-white p-0.5" />
+                      ) : (
+                        <span className="text-sm">{b.icon || '⚙️'}</span>
+                      )}
+                      <div>
+                        <div className="text-[11px] font-black leading-tight">{b.name}</div>
+                        <div className="text-[9px] text-[#81B39D]">{b.description}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Grille des marques */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                {brands
+                  .filter(b => !brandSearch || b.name.toLowerCase().includes(brandSearch.toLowerCase()) || (b.description || '').toLowerCase().includes(brandSearch.toLowerCase()))
+                  .map(brand => {
+                    const isActive = brand.active !== 0 && brand.active !== false;
+                    return (
+                      <div
+                        key={brand.id}
+                        className={`p-4 rounded-2xl border transition-all flex flex-col justify-between gap-4 ${
+                          isActive ? 'bg-slate-50/70 border-slate-200 hover:border-[#81B39D]' : 'bg-slate-100/70 border-slate-200 opacity-75'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3.5">
+                          <div className="w-12 h-12 rounded-2xl bg-[#011406] text-white flex items-center justify-center flex-shrink-0 border border-[#81B39D]/30 shadow-sm overflow-hidden">
+                            {brand.image ? (
+                              <img src={resolveAssetPath(brand.image)} alt={brand.name} className="w-full h-full object-contain bg-white p-1" />
+                            ) : (
+                              <span className="text-xl">{brand.icon || '⚙️'}</span>
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <h4 className="text-sm font-black text-[#03300D] truncate">{brand.name}</h4>
+                            <p className="text-xs text-slate-500 truncate">{brand.description || 'Constructeur BTP'}</p>
+                          </div>
+                          <button
+                            onClick={() => handleToggleBrandActive(brand)}
+                            className={`px-2.5 py-1 rounded-full text-[10px] font-black border transition-all flex-shrink-0 ${
+                              isActive
+                                ? 'bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-200'
+                                : 'bg-slate-200 text-slate-600 border-slate-300 hover:bg-slate-300'
+                            }`}
+                            title={isActive ? 'Cliquer pour masquer sur l\'accueil' : 'Cliquer pour afficher sur l\'accueil'}
+                          >
+                            {isActive ? 'Affichée' : 'Masquée'}
+                          </button>
+                        </div>
+
+                        <div className="pt-3 border-t border-slate-200/80 flex items-center justify-between gap-2">
+                          <button
+                            onClick={() => {
+                              setEditingBrand(brand);
+                              setBrandForm({
+                                name: brand.name || '',
+                                description: brand.description || '',
+                                icon: brand.icon || '⚙️',
+                                image: brand.image || '',
+                                active: isActive ? 1 : 0
+                              });
+                              setBrandModalOpen(true);
+                            }}
+                            className="flex-1 py-2 px-3 rounded-xl bg-white hover:bg-slate-200 text-[#03300D] border border-slate-200 text-xs font-bold transition-colors"
+                          >
+                            Modifier
+                          </button>
+                          <button
+                            onClick={() => handleDeleteBrand(brand)}
+                            className="px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold transition-colors"
+                            title="Supprimer la marque"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+
+            </div>
+          )}
+
+          {/* 6. ONGLET : REMPLACEMENT DES IMAGES DU SITE */}
           {activeTab === 'site_images' && (
             <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 space-y-6 animate-fade-up">
               
@@ -1284,10 +1537,10 @@ function AdminApp() {
 
                       <div className="aspect-video bg-[#03300D] rounded-xl overflow-hidden p-3 flex items-center justify-center border border-slate-200">
                         <img 
-                          src={`../${currentImg}`} 
+                          src={resolveAssetPath(currentImg)} 
                           alt={slot.title} 
                           className="w-full h-full object-contain"
-                          onError={(e) => { e.target.src = `../${slot.def}`; }}
+                          onError={(e) => { e.target.src = resolveAssetPath(slot.def); }}
                         />
                       </div>
 
@@ -1529,7 +1782,7 @@ function AdminApp() {
                 <label className="block font-bold text-slate-700 mb-1">Image de la pièce</label>
                 <div className="flex items-center gap-3">
                   <div className="w-12 h-12 rounded-xl bg-slate-100 p-1 border border-slate-200 flex-shrink-0">
-                    <img src={`../${prodForm.image}`} alt="Aperçu" className="w-full h-full object-contain" />
+                    <img src={resolveAssetPath(prodForm.image)} alt="Aperçu" className="w-full h-full object-contain" />
                   </div>
                   <label className="flex-1 py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-center cursor-pointer">
                     <span>Choisir une photo locale</span>
@@ -1682,7 +1935,7 @@ function AdminApp() {
                 <label className="block font-bold text-slate-700 mb-1">Photo de l'engin</label>
                 <div className="flex items-center gap-3">
                   <div className="w-14 h-12 rounded-xl bg-[#03300D] p-1 border border-slate-200 flex-shrink-0 flex items-center justify-center">
-                    <img src={`../${machForm.image}`} alt="Aperçu" className="w-full h-full object-contain" />
+                    <img src={resolveAssetPath(machForm.image)} alt="Aperçu" className="w-full h-full object-contain" />
                   </div>
                   <label className="flex-1 py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-center cursor-pointer">
                     <span>Choisir une photo locale</span>
@@ -1709,6 +1962,133 @@ function AdminApp() {
                   className="flex-1 py-2.5 rounded-xl btn-primary-mint font-extrabold shadow-md"
                 >
                   Enregistrer l'Engin
+                </button>
+              </div>
+            </form>
+
+          </div>
+        </div>
+      )}
+
+      {/* MODAL : AJOUT / ÉDITION MARQUE (PAGE D'ACCUEIL) */}
+      {brandModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+          <div className="w-full max-w-lg bg-white rounded-3xl shadow-2xl p-6 border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
+
+            <div className="flex items-center justify-between border-b pb-3">
+              <h3 className="text-base font-extrabold text-[#03300D]">
+                {editingBrand ? 'Modifier la Marque' : 'Ajouter une Nouvelle Marque'}
+              </h3>
+              <button onClick={() => setBrandModalOpen(false)} className="text-slate-400 hover:text-slate-700">✕</button>
+            </div>
+
+            <form onSubmit={handleSaveBrand} className="space-y-3.5 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Nom de la marque *</label>
+                <input
+                  type="text"
+                  required
+                  value={brandForm.name}
+                  onChange={(e) => setBrandForm({ ...brandForm, name: e.target.value })}
+                  placeholder="ex: CATERPILLAR, SDLG, VOLVO..."
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-[#81B39D] font-bold text-[#03300D]"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Description / Spécialité *</label>
+                <input
+                  type="text"
+                  required
+                  value={brandForm.description}
+                  onChange={(e) => setBrandForm({ ...brandForm, description: e.target.value })}
+                  placeholder="ex: Pelles & Chargeuses, Moteurs Diesel..."
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-[#81B39D]"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Icône d'affichage</label>
+                <div className="flex items-center gap-2 mb-2 flex-wrap">
+                  {['🚜', '🏗️', '⚙️', '🚧', '🛠️', '⚡', '🔧', '🚛', '🚚', '🔩', '🔋', '📦', '🏭', '🏆'].map(em => (
+                    <button
+                      type="button"
+                      key={em}
+                      onClick={() => setBrandForm({ ...brandForm, icon: em, image: '' })}
+                      className={`w-8 h-8 rounded-lg border text-base flex items-center justify-center transition-all ${
+                        !brandForm.image && brandForm.icon === em
+                          ? 'bg-[#03300D] border-[#03300D] scale-110 shadow-sm'
+                          : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {em}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  value={brandForm.icon}
+                  onChange={(e) => setBrandForm({ ...brandForm, icon: e.target.value })}
+                  placeholder="Emoji personnalisé (ex: 🚜)"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Logo image (optionnel, remplace l'icône)</label>
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-xl bg-[#011406] p-1 border border-slate-200 flex-shrink-0 flex items-center justify-center text-lg">
+                    {brandForm.image ? (
+                      <img src={resolveAssetPath(brandForm.image)} alt="Aperçu logo" className="w-full h-full object-contain bg-white rounded-lg p-0.5" />
+                    ) : (
+                      <span>{brandForm.icon || '⚙️'}</span>
+                    )}
+                  </div>
+                  <label className="flex-1 py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-center cursor-pointer">
+                    <span>📁 Importer un logo</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => handleFileUpload(e, (uploadedUrl) => setBrandForm({ ...brandForm, image: uploadedUrl }))}
+                    />
+                  </label>
+                  {brandForm.image && (
+                    <button
+                      type="button"
+                      onClick={() => setBrandForm({ ...brandForm, image: '' })}
+                      className="py-2 px-2.5 rounded-xl bg-red-50 text-red-600 font-bold hover:bg-red-100"
+                      title="Retirer le logo et utiliser l'icône"
+                    >
+                      Retirer
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={!!brandForm.active}
+                  onChange={(e) => setBrandForm({ ...brandForm, active: e.target.checked ? 1 : 0 })}
+                  className="w-4 h-4 accent-[#03300D]"
+                />
+                <span className="font-bold text-[#03300D]">Afficher cette marque sur la page d'accueil</span>
+              </label>
+
+              <div className="flex gap-3 pt-3 border-t">
+                <button
+                  type="button"
+                  onClick={() => setBrandModalOpen(false)}
+                  className="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-2.5 rounded-xl btn-primary-mint font-extrabold shadow-md"
+                >
+                  {editingBrand ? 'Mettre à jour' : 'Enregistrer la Marque'}
                 </button>
               </div>
             </form>

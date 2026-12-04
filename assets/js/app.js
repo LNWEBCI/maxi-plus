@@ -7,50 +7,112 @@ const formatFCFA = (amount) => {
 };
 
 function App() {
+  const isPiecesPage = window.MAXI_PAGE === 'pieces' || window.location.pathname.toLowerCase().includes('pieces');
+
   const [siteData, setSiteData] = useState(window.INITIAL_SITE_DATA || {});
-  const [currentPage, setCurrentPage] = useState('home'); // 'home', 'services', 'rental', 'products', 'contact'
+  const [currentPage, setCurrentPage] = useState(isPiecesPage ? 'products' : 'home'); // 'home', 'services', 'rental', 'products', 'contact'
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [machines, setMachines] = useState([]);
+  const [brands, setBrands] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // Écouter le hash de l'URL pour changer de page dynamiquement
+  // Lire les paramètres initiaux (?category=...&search=...) sur la page Nos pièces
   useEffect(() => {
+    if (isPiecesPage) {
+      const params = new URLSearchParams(window.location.search);
+      const cat = params.get('category');
+      const search = params.get('search');
+      if (cat) setSelectedCategory(cat);
+      if (search) setSearchQuery(search);
+    }
+  }, [isPiecesPage]);
+
+  // Écouter le hash de l'URL pour scroller / naviguer proprement
+  useEffect(() => {
+    if (isPiecesPage) return;
+
     const handleHashChange = () => {
       const hash = window.location.hash.replace('#', '').trim();
-      if (['services', 'engins-location', 'location', 'catalogue-pieces', 'pieces', 'contact'].includes(hash)) {
+      if (hash === 'catalogue-pieces' || hash === 'pieces') {
+        window.location.href = 'pieces.html';
+        return;
+      }
+      if (['services', 'engins-location', 'location', 'contact'].includes(hash)) {
         if (hash === 'services') setCurrentPage('services');
         else if (hash === 'engins-location' || hash === 'location') setCurrentPage('rental');
-        else if (hash === 'catalogue-pieces' || hash === 'pieces') setCurrentPage('products');
         else if (hash === 'contact') setCurrentPage('contact');
+
+        const targetId = hash === 'location' ? 'engins-location' : hash;
+        setTimeout(() => {
+          document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth' });
+        }, 120);
       } else if (!hash || hash === 'accueil' || hash === 'home') {
         setCurrentPage('home');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
     handleHashChange();
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
-  }, []);
+  }, [isPiecesPage]);
 
   const navigateTo = (page) => {
+    if (page === 'products') {
+      if (!isPiecesPage) {
+        window.location.href = 'pieces.html';
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      return;
+    }
+
+    if (isPiecesPage) {
+      if (page === 'home') window.location.href = 'index.html';
+      else if (page === 'services') window.location.href = 'index.html#services';
+      else if (page === 'rental') window.location.href = 'index.html#location';
+      else if (page === 'contact') window.location.href = 'index.html#contact';
+      return;
+    }
+
     setCurrentPage(page);
-    if (page === 'home') window.location.hash = '';
-    else if (page === 'services') window.location.hash = 'services';
-    else if (page === 'rental') window.location.hash = 'location';
-    else if (page === 'products') window.location.hash = 'pieces';
-    else if (page === 'contact') window.location.hash = 'contact';
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (page === 'home') {
+      window.location.hash = '';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (page === 'services') {
+      window.location.hash = 'services';
+      document.getElementById('services')?.scrollIntoView({ behavior: 'smooth' });
+    } else if (page === 'rental') {
+      window.location.hash = 'location';
+      document.getElementById('engins-location')?.scrollIntoView({ behavior: 'smooth' });
+    } else if (page === 'contact') {
+      window.location.hash = 'contact';
+      document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' });
+    }
   };
 
-  // Filtres et recherche
+  // Filtres, recherche et pagination (20 pièces par page)
+  const ITEMS_PER_PAGE = 20;
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [currentCatalogPage, setCurrentCatalogPage] = useState(1);
   const [selectedMachineType, setSelectedMachineType] = useState('all');
 
-  // Gestion du panier (Cart)
-  const [cart, setCart] = useState([]);
+  // Gestion du panier (Cart) persisté entre index.html et pieces.html
+  const [cart, setCart] = useState(() => {
+    try {
+      const saved = localStorage.getItem('MAXI_PLUS_CART_V1');
+      return saved ? JSON.parse(saved) : [];
+    } catch (e) {
+      return [];
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('MAXI_PLUS_CART_V1', JSON.stringify(cart));
+    } catch (e) {}
+  }, [cart]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [orderSuccess, setOrderSuccess] = useState(null);
   const [cartBump, setCartBump] = useState(false);
@@ -108,6 +170,12 @@ function App() {
         setMachines(mData.machines || []);
       }
 
+      const bRes = await fetch('api/brands.php');
+      const bData = await bRes.json();
+      if (bData.success) {
+        setBrands(bData.brands || []);
+      }
+
       const sRes = await fetch('api/site_settings.php');
       const sData = await sRes.json();
       if (sData.success && sData.settings) {
@@ -141,6 +209,47 @@ function App() {
       return matchCat && matchQuery;
     });
   }, [products, selectedCategory, searchQuery]);
+
+  // Réinitialiser la page à 1 lors d'un changement de filtre ou recherche
+  useEffect(() => {
+    setCurrentCatalogPage(1);
+  }, [selectedCategory, searchQuery]);
+
+  const totalCatalogPages = Math.max(1, Math.ceil(filteredProducts.length / ITEMS_PER_PAGE));
+  const safeCatalogPage = Math.min(currentCatalogPage, totalCatalogPages);
+  const paginatedProducts = useMemo(() => {
+    const start = (safeCatalogPage - 1) * ITEMS_PER_PAGE;
+    return filteredProducts.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredProducts, safeCatalogPage]);
+
+  const goToCatalogPage = (pageNum) => {
+    const clamped = Math.max(1, Math.min(pageNum, totalCatalogPages));
+    setCurrentCatalogPage(clamped);
+    document.getElementById('catalogue-pieces')?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  // Liste des marques actives pour la page d'accueil (avec répétition fluide pour le défilement infini)
+  const activeBrands = useMemo(() => {
+    const fallback = [
+      { id: 1, name: 'SDLG', description: 'Pelles & Chargeuses', icon: '🚜', active: 1 },
+      { id: 2, name: 'XCMG', description: 'Engins Lourds BTP', icon: '🏗️', active: 1 },
+      { id: 3, name: 'LIUGONG', description: 'Chargeuses & Niveleuses', icon: '⚙️', active: 1 },
+      { id: 4, name: 'SHANTUI', description: 'Bulldozers & Bouteurs', icon: '🚧', active: 1 },
+      { id: 5, name: 'SANY', description: 'Grues & Terrassement', icon: '🛠️', active: 1 },
+      { id: 6, name: 'CATERPILLAR', description: 'Moteurs & Pièces Cat', icon: '⚡', active: 1 }
+    ];
+    const source = brands.length > 0 ? brands.filter(b => b.active !== 0 && b.active !== false) : fallback;
+    return source.length > 0 ? source : fallback;
+  }, [brands]);
+
+  const marqueeBrands = useMemo(() => {
+    if (activeBrands.length === 0) return [];
+    let half = [...activeBrands];
+    while (half.length < 12) {
+      half = [...half, ...activeBrands];
+    }
+    return [...half, ...half];
+  }, [activeBrands]);
 
   // Filtrage des engins
   const filteredMachines = useMemo(() => {
@@ -323,7 +432,7 @@ function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 overflow-x-hidden">
+    <div className="min-h-screen flex flex-col bg-slate-50 overflow-x-clip pb-16 sm:pb-0">
 
       {/* 1. TOP BAR & NAVIGATION FIXÉE (FOND VERT TRÈS PUR & PROFOND QUI TIRE SUR LE NOIR) */}
       <header className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${isScrolled
@@ -334,7 +443,7 @@ function App() {
           <div className={`flex items-center justify-between transition-all duration-300 ${isScrolled ? 'h-16' : 'h-20'}`}>
 
             {/* Logo officiel MAXI PLUS - Sublime intégration sur fond sombre */}
-            <a href="#" className="flex items-center gap-3.5 group">
+            <a href="index.html" className="flex items-center gap-3.5 group">
               <div className="relative w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white/95 p-1 border border-white/20 shadow-md flex items-center justify-center transition-all duration-300 group-hover:scale-105 group-hover:border-[#81B39D] group-hover:shadow-[0_0_20px_rgba(129,179,157,0.4)]">
                 <img
                   src={siteData.logoImage}
@@ -376,16 +485,16 @@ function App() {
                   }`}></span>
               </button>
 
-              <button
-                onClick={() => navigateTo('products')}
-                className={`text-xs font-black transition-colors uppercase tracking-wider relative group py-2 flex items-center gap-1.5 ${currentPage === 'products' ? 'text-white' : 'text-slate-300 hover:text-white'
+              <a
+                href="pieces.html"
+                className={`text-xs font-black transition-colors uppercase tracking-wider relative group py-2 flex items-center gap-1.5 ${isPiecesPage || currentPage === 'products' ? 'text-white' : 'text-slate-300 hover:text-white'
                   }`}
               >
                 <span>Nos pièces</span>
                 <span className="bg-[#81B39D]/30 text-[#81B39D] text-[9px] font-black px-2 py-0.5 rounded-full border border-[#81B39D]/40">En stock</span>
-                <span className={`absolute bottom-0 left-0 h-0.5 bg-[#81B39D] transition-all duration-300 ${currentPage === 'products' ? 'w-full' : 'w-0 group-hover:w-full'
+                <span className={`absolute bottom-0 left-0 h-0.5 bg-[#81B39D] transition-all duration-300 ${isPiecesPage || currentPage === 'products' ? 'w-full' : 'w-0 group-hover:w-full'
                   }`}></span>
-              </button>
+              </a>
 
               <button
                 onClick={() => navigateTo('contact')}
@@ -458,9 +567,12 @@ function App() {
         {/* Menu déroulant Mobile : Fond vert très sombre pur */}
         {mobileNavOpen && (
           <div className="lg:hidden bg-[#011406]/98 backdrop-blur-md border-b border-[#81B39D]/30 px-6 py-5 space-y-3.5 animate-fade-up">
+            {isPiecesPage && (
+              <a href="index.html" onClick={() => setMobileNavOpen(false)} className="block w-full text-left py-2 text-xs font-black text-[#81B39D] hover:text-white uppercase tracking-wider">← Accueil</a>
+            )}
             <button onClick={() => { navigateTo('services'); setMobileNavOpen(false); }} className="block w-full text-left py-2 text-xs font-black text-slate-200 hover:text-white uppercase tracking-wider">Nos services</button>
             <button onClick={() => { navigateTo('rental'); setMobileNavOpen(false); }} className="block w-full text-left py-2 text-xs font-black text-slate-200 hover:text-white uppercase tracking-wider">Location d'engins</button>
-            <button onClick={() => { navigateTo('products'); setMobileNavOpen(false); }} className="block w-full text-left py-2 text-xs font-black text-slate-200 hover:text-white uppercase tracking-wider">Nos pièces</button>
+            <a href="pieces.html" onClick={() => setMobileNavOpen(false)} className={`block w-full text-left py-2 text-xs font-black uppercase tracking-wider ${isPiecesPage ? 'text-[#81B39D]' : 'text-slate-200 hover:text-white'}`}>Nos pièces</a>
             <button onClick={() => { navigateTo('contact'); setMobileNavOpen(false); }} className="block w-full text-left py-2 text-xs font-black text-slate-200 hover:text-white uppercase tracking-wider">Contact</button>
             <a
               href={`https://wa.me/2250709365023?text=${encodeURIComponent('Bonjour MAXI PLUS SARL, je souhaite demander des informations / devis.')}`}
@@ -478,6 +590,11 @@ function App() {
         )}
       </header>
 
+      {/* ==============================================================
+          CONTENU DE LA PAGE D'ACCUEIL (SI !isPiecesPage)
+         ============================================================== */}
+      {!isPiecesPage && (
+        <>
       {/* 2. HERO SECTION IMMERSIVE - FOND VERT SOMBRE PUR AVEC LE TRACTEUR EN TRANSPARENCE */}
       <section id="accueil" className="relative pt-24 sm:pt-28 pb-16 lg:pb-24 hero-fullscreen-dark">
 
@@ -525,8 +642,8 @@ function App() {
 
               {/* Boutons d'action clairs et directs */}
               <div className="flex flex-wrap items-center gap-3.5 pt-2 w-full sm:w-auto">
-                <button
-                  onClick={() => navigateTo('products')}
+                <a
+                  href="pieces.html"
                   className="px-6 py-3.5 rounded-xl btn-primary-mint text-xs sm:text-sm font-black shadow-xl flex items-center justify-center gap-2.5 group w-full sm:w-auto"
                 >
                   <svg className="w-4 h-4 text-[#011406]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -536,7 +653,7 @@ function App() {
                   <svg className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3" />
                   </svg>
-                </button>
+                </a>
                 <button
                   onClick={() => navigateTo('rental')}
                   className="px-6 py-3.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-black border border-white/20 backdrop-blur-md transition-all flex items-center justify-center gap-2 w-full sm:w-auto hover:border-[#81B39D]"
@@ -652,42 +769,22 @@ function App() {
 
         <div className="marquee-container py-1">
           <div className="marquee-track">
-            {[
-              { name: 'SDLG', desc: 'Pelles & Chargeuses', icon: '🚜' },
-              { name: 'XCMG', desc: 'Engins Lourds BTP', icon: '🏗️' },
-              { name: 'LIUGONG', desc: 'Chargeuses & Niveleuses', icon: '⚙️' },
-              { name: 'SHANTUI', desc: 'Bulldozers & Bouteurs', icon: '🚧' },
-              { name: 'SANY', desc: 'Grues & Terrassement', icon: '🛠️' },
-              { name: 'CATERPILLAR', desc: 'Moteurs & Pièces Cat', icon: '⚡' },
-              { name: 'KOMATSU', desc: 'Hydraulique & Chantiers', icon: '🔧' },
-              { name: 'HOWO SINOTRUK', desc: 'Bennes 6x4 & 8x4', icon: '🚛' },
-              { name: 'SHACMAN', desc: 'Tracteurs Routiers F3000', icon: '🚚' },
-              { name: 'WEICHAI', desc: 'Moteurs Diesel WD615', icon: '🔩' },
-              { name: 'CUMMINS', desc: 'Motorisation Industrielle', icon: '🔋' },
-              { name: 'HELI', desc: 'Chariots Élévateurs 3T-5T', icon: '📦' },
-              { name: 'SDLG', desc: 'Pelles & Chargeuses', icon: '🚜' },
-              { name: 'XCMG', desc: 'Engins Lourds BTP', icon: '🏗️' },
-              { name: 'LIUGONG', desc: 'Chargeuses & Niveleuses', icon: '⚙️' },
-              { name: 'SHANTUI', desc: 'Bulldozers & Bouteurs', icon: '🚧' },
-              { name: 'SANY', desc: 'Grues & Terrassement', icon: '🛠️' },
-              { name: 'CATERPILLAR', desc: 'Moteurs & Pièces Cat', icon: '⚡' },
-              { name: 'KOMATSU', desc: 'Hydraulique & Chantiers', icon: '🔧' },
-              { name: 'HOWO SINOTRUK', desc: 'Bennes 6x4 & 8x4', icon: '🚛' },
-              { name: 'SHACMAN', desc: 'Tracteurs Routiers F3000', icon: '🚚' },
-              { name: 'WEICHAI', desc: 'Moteurs Diesel WD615', icon: '🔩' },
-              { name: 'CUMMINS', desc: 'Motorisation Industrielle', icon: '🔋' },
-              { name: 'HELI', desc: 'Chariots Élévateurs 3T-5T', icon: '📦' }
-            ].map((brand, bIdx) => (
-              <div
-                key={bIdx}
+            {marqueeBrands.map((brand, bIdx) => (
+              <a
+                key={`${brand.id || 'b'}-${bIdx}`}
+                href={`pieces.html?search=${encodeURIComponent(brand.name)}`}
                 className="flex items-center gap-2.5 px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-white whitespace-nowrap hover:bg-white/10 hover:border-[#81B39D]/40 transition-all flex-shrink-0"
               >
-                <span className="text-base">{brand.icon}</span>
+                {brand.image ? (
+                  <img src={brand.image} alt={brand.name} className="w-6 h-6 object-contain rounded bg-white/90 p-0.5 flex-shrink-0" />
+                ) : (
+                  <span className="text-base">{brand.icon || '⚙️'}</span>
+                )}
                 <div>
                   <div className="text-xs font-black text-white tracking-wide">{brand.name}</div>
-                  <div className="text-[9px] text-[#81B39D] font-medium">{brand.desc}</div>
+                  <div className="text-[9px] text-[#81B39D] font-medium">{brand.description || brand.desc}</div>
                 </div>
-              </div>
+              </a>
             ))}
           </div>
         </div>
@@ -829,8 +926,11 @@ function App() {
               <div>
                 <button
                   onClick={() => {
-                    navigateTo('products');
-                    document.getElementById('catalogue-pieces')?.scrollIntoView({ behavior: 'smooth' });
+                    const q = new URLSearchParams();
+                    if (selectedCategory && selectedCategory !== 'all') q.set('category', selectedCategory);
+                    if (searchQuery.trim()) q.set('search', searchQuery.trim());
+                    const qs = q.toString();
+                    window.location.href = qs ? `pieces.html?${qs}` : 'pieces.html';
                   }}
                   className="w-full py-3 px-4 rounded-xl btn-primary-mint text-xs font-black flex items-center justify-center gap-2 shadow-md transition-all active:scale-95"
                 >
@@ -892,7 +992,7 @@ function App() {
             </div>
 
             <div className="pt-6 mt-4 border-t border-white/10 flex items-center justify-between">
-              <a href="#catalogue-pieces" className="px-4 py-2 rounded-xl btn-primary-mint text-xs font-black inline-flex items-center gap-1.5">
+              <a href="pieces.html" className="px-4 py-2 rounded-xl btn-primary-mint text-xs font-black inline-flex items-center gap-1.5">
                 <span>Voir les Pièces</span>
                 <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
               </a>
@@ -1169,147 +1269,6 @@ function App() {
         </div>
       </section>
 
-      {/* 5. SECTION PRODUITS : CATALOGUE DES PIÈCES DÉTACHÉES */}
-      <section id="catalogue-pieces" className={`py-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto transition-all ${currentPage === 'products' ? 'ring-2 ring-[#81B39D] rounded-3xl p-6 bg-white shadow-xl my-6' : ''
-        }`}>
-        {currentPage === 'products' && (
-          <div className="mb-6 flex items-center justify-between bg-emerald-50 border border-emerald-200 px-4 py-2.5 rounded-2xl">
-            <span className="text-xs font-black text-emerald-900 uppercase tracking-wider">Page dédiée : Catalogue de Nos Pièces Détachées</span>
-            <button onClick={() => navigateTo('home')} className="text-xs text-emerald-700 font-bold hover:underline">← Retour à l'accueil</button>
-          </div>
-        )}
-        <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4">
-          <div>
-            <span className="text-xs font-extrabold uppercase tracking-widest text-[#81B39D] bg-[#81B39D]/10 px-4 py-1.5 rounded-full inline-block">
-              VENTE DIRECTE • PIÈCES D'ENGINS
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-[#03300D] tracking-tight mt-2 font-display">
-              Catalogue des Pièces de Rechange
-            </h2>
-            <p className="text-slate-600 text-sm mt-1">
-              Stock physique à Abidjan. Commandez directement en Francs CFA et recevez sur votre chantier.
-            </p>
-          </div>
-
-          <div className="w-full md:w-80">
-            <div className="relative">
-              <input
-                type="text"
-                placeholder="Rechercher (ex: SDLG, filtre, godet)..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-3 rounded-2xl bg-white border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#81B39D] shadow-sm"
-              />
-              <svg className="w-5 h-5 text-slate-400 absolute left-3.5 top-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-            </div>
-          </div>
-        </div>
-
-        {/* Onglets de Catégories */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-4 mb-8 scrollbar-none">
-          <button
-            onClick={() => setSelectedCategory('all')}
-            className={`px-5 py-2.5 rounded-full text-xs font-black whitespace-nowrap transition-all ${selectedCategory === 'all'
-              ? 'bg-[#03300D] text-white shadow-md'
-              : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
-              }`}
-          >
-            Toutes les Pièces ({products.length})
-          </button>
-          {categories.map(c => (
-            <button
-              key={c.id}
-              onClick={() => setSelectedCategory(c.id.toString())}
-              className={`px-5 py-2.5 rounded-full text-xs font-black whitespace-nowrap transition-all ${selectedCategory === c.id.toString()
-                ? 'bg-[#03300D] text-white shadow-md'
-                : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
-                }`}
-            >
-              {c.name}
-            </button>
-          ))}
-        </div>
-
-        {/* Grille des pièces - STRICTEMENT 2 COLONNES PAR LIGNE & RESPONSIVE MOBILE */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 lg:gap-8">
-          {filteredProducts.map(prod => (
-            <div
-              key={prod.id}
-              className="catalog-card-2col rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row items-center gap-4 sm:gap-6 group relative overflow-hidden shadow-sm hover:shadow-xl transition-all"
-            >
-              {/* Boîte Image avec Zoom & Badges */}
-              <div className="relative w-full sm:w-44 sm:h-44 aspect-square rounded-2xl bg-gradient-to-br from-slate-50 to-slate-100 border border-slate-200/80 p-3 flex items-center justify-center overflow-hidden flex-shrink-0">
-                <img
-                  src={prod.image}
-                  alt={prod.name}
-                  className="w-full h-full object-contain transition-transform duration-500 group-hover:scale-110"
-                  onError={(e) => { e.target.src = 'assets/images/part_filter_oil.svg'; }}
-                />
-                <div className="absolute top-2 left-2 bg-slate-900/85 backdrop-blur-sm text-white text-[9px] font-mono font-bold px-2 py-0.5 rounded-md shadow-sm">
-                  {prod.ref}
-                </div>
-                {prod.stock > 0 && (
-                  <div className="absolute bottom-2 left-2 bg-emerald-100 text-emerald-800 text-[9px] font-black px-2 py-0.5 rounded-full border border-emerald-200 shadow-sm flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
-                    <span>En Stock ({prod.stock})</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Détails Produit */}
-              <div className="flex-1 min-w-0 w-full flex flex-col justify-between space-y-3">
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-black text-[#03300D] bg-[#81B39D]/20 px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-                      {prod.brand || 'SDLG / LiuGong'}
-                    </span>
-                    <span className="text-[10px] text-slate-400 font-semibold">{prod.category_name || 'Pièce certifiée'}</span>
-                  </div>
-                  <h3 className="text-sm sm:text-base font-black text-[#03300D] font-display mt-1.5 line-clamp-2 leading-snug group-hover:text-emerald-800 transition-colors">
-                    {prod.name}
-                  </h3>
-                  <p className="text-slate-500 text-xs mt-1.5 line-clamp-2 leading-relaxed">
-                    {prod.description}
-                  </p>
-                </div>
-
-                <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-3">
-                  <div>
-                    <div className="text-[9px] text-slate-400 font-bold uppercase">Prix TTC</div>
-                    <div className="text-base sm:text-lg font-black text-[#03300D]">{formatFCFA(prod.price)}</div>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <a
-                      href={`https://api.whatsapp.com/send?phone=${WHATSAPP_PHONE}&text=${encodeURIComponent(`Bonjour MAXI PLUS SARL, je souhaite commander la pièce : ${prod.name} (Réf : ${prod.ref}) au tarif de ${formatFCFA(prod.price)}.`)}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="p-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition-all"
-                      title="Commander directement sur WhatsApp (+225 07 09 36 50 23)"
-                    >
-                      <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>
-                    </a>
-
-                    <button
-                      onClick={() => addToCart(prod)}
-                      className="px-3.5 py-2.5 rounded-xl btn-primary-mint text-[#03300D] font-black text-xs shadow-sm hover:shadow-md flex items-center gap-1.5 transition-all"
-                    >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 4v16m8-8H4" />
-                      </svg>
-                      <span>Ajouter</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-
-      </section>
-
       {/* 6. SECTION CONTACT & DEVIS (ANCRE #contact) */}
       <section id="contact" className={`py-20 px-4 sm:px-6 lg:px-8 bg-gradient-to-b from-white to-slate-100 transition-all ${currentPage === 'contact' ? 'ring-2 ring-[#81B39D] rounded-3xl p-6 bg-white shadow-xl my-6' : ''
         }`}>
@@ -1382,6 +1341,319 @@ function App() {
           </div>
         </div>
       </section>
+        </>
+      )}
+
+      {/* ==============================================================
+          PAGE DÉDIÉE : NOS PIÈCES (CATALOGUE COMPLET + PAGINATION 20/PAGE)
+         ============================================================== */}
+      {isPiecesPage && (
+        <>
+          {/* En-tête immersif compact de la page Nos Pièces */}
+          <section className="relative pt-24 sm:pt-28 pb-10 sm:pb-14 hero-fullscreen-dark w-full">
+            <div className="absolute top-0 right-1/4 w-72 h-72 bg-[#81B39D]/15 rounded-full blur-3xl pointer-events-none"></div>
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 text-white">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-2.5 max-w-2xl">
+                  <div className="flex items-center gap-2 text-xs text-slate-300 font-semibold">
+                    <a href="index.html" className="hover:text-[#81B39D] transition-colors flex items-center gap-1">
+                      <span>← Accueil</span>
+                    </a>
+                    <span className="text-slate-500">/</span>
+                    <span className="text-[#81B39D] font-bold">Nos pièces</span>
+                  </div>
+                  <span className="text-[10px] sm:text-xs font-extrabold uppercase tracking-widest text-[#011406] bg-[#81B39D] px-3.5 py-1 rounded-full inline-block shadow-sm">
+                    VENTE DIRECTE • PIÈCES D'ENGINS BTP
+                  </span>
+                  <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black tracking-tight font-display leading-tight">
+                    Catalogue de Nos Pièces de Rechange
+                  </h1>
+                  <p className="text-slate-300 text-xs sm:text-base leading-relaxed">
+                    Stock physique disponible à Abidjan. Commandez directement en Francs CFA (FCFA) et recevez sur votre chantier partout en Côte d'Ivoire.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap sm:flex-col gap-2.5 sm:items-end">
+                  <div className="bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl px-4 py-2.5 flex items-center gap-3">
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+                    <div>
+                      <div className="text-xs font-black text-white">{products.length} Référence(s) en Catalogue</div>
+                      <div className="text-[10px] text-[#81B39D]">Livraison express Abidjan 2h–4h</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Section Catalogue des Pièces avec Filtrage, 2 Colonnes Mobiles & Pagination 20/page */}
+          <section id="catalogue-pieces" className="py-8 sm:py-12 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full min-w-0 scroll-mt-20">
+
+            {/* Barre de Recherche & Infos */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 w-full min-w-0">
+              <div className="w-full md:max-w-md relative">
+                <input
+                  type="text"
+                  placeholder="Rechercher par nom, réf ou marque (ex: SDLG, filtre)..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-10 pr-9 py-3 rounded-2xl bg-white border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#81B39D] shadow-sm"
+                />
+                <svg className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 absolute left-3.5 top-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+                {searchQuery && (
+                  <button
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-3 top-3 text-slate-400 hover:text-slate-700 text-sm font-bold px-1"
+                    title="Effacer la recherche"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between md:justify-end gap-3 text-xs text-slate-600">
+                <span className="font-bold bg-white border border-slate-200 px-3.5 py-2 rounded-xl shadow-sm">
+                  {filteredProducts.length === 0
+                    ? '0 pièce trouvée'
+                    : `Affichage ${(safeCatalogPage - 1) * ITEMS_PER_PAGE + 1}–${Math.min(safeCatalogPage * ITEMS_PER_PAGE, filteredProducts.length)} sur ${filteredProducts.length} pièce(s)`}
+                </span>
+                {(selectedCategory !== 'all' || searchQuery) && (
+                  <button
+                    onClick={() => {
+                      setSelectedCategory('all');
+                      setSearchQuery('');
+                    }}
+                    className="px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 font-bold border border-red-200 transition-colors"
+                  >
+                    Réinitialiser filtres
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Onglets de Catégories (scrollable sans casser la largeur mobile) */}
+            <div className="w-full min-w-0 mb-6 sm:mb-8">
+              <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
+                <button
+                  onClick={() => setSelectedCategory('all')}
+                  className={`px-4 sm:px-5 py-2 sm:py-2.5 rounded-full text-[11px] sm:text-xs font-black whitespace-nowrap flex-shrink-0 transition-all ${selectedCategory === 'all'
+                    ? 'bg-[#03300D] text-white shadow-md'
+                    : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+                    }`}
+                >
+                  Toutes les Pièces ({products.length})
+                </button>
+                {categories.map(c => (
+                  <button
+                    key={c.id}
+                    onClick={() => setSelectedCategory(c.id.toString())}
+                    className={`px-4 sm:px-5 py-2 sm:py-2.5 rounded-full text-[11px] sm:text-xs font-black whitespace-nowrap flex-shrink-0 transition-all ${selectedCategory === c.id.toString()
+                      ? 'bg-[#03300D] text-white shadow-md'
+                      : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+                      }`}
+                  >
+                    {c.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Grille des Pièces : STRICTEMENT 2 COLONNES PAR LIGNE SUR MOBILE & DESKTOP */}
+            {loading ? (
+              <div className="grid grid-cols-2 md:grid-cols-2 gap-2.5 sm:gap-6 lg:gap-8">
+                {[1, 2, 3, 4].map(n => (
+                  <div key={n} className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200 animate-pulse h-56 sm:h-48"></div>
+                ))}
+              </div>
+            ) : paginatedProducts.length === 0 ? (
+              <div className="bg-white rounded-3xl border border-slate-200 p-10 sm:p-16 text-center space-y-4 shadow-sm">
+                <div className="w-16 h-16 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                  <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                  </svg>
+                </div>
+                <h3 className="text-lg font-black text-[#03300D] font-display">Aucune pièce ne correspond à votre recherche</h3>
+                <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
+                  Essayez un autre mot-clé ou contactez directement notre service commercial sur WhatsApp avec la photo ou référence de la pièce recherchée.
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                  <button
+                    onClick={() => {
+                      setSelectedCategory('all');
+                      setSearchQuery('');
+                    }}
+                    className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#03300D] text-xs font-black transition-all"
+                  >
+                    Afficher toutes les pièces
+                  </button>
+                  <a
+                    href={`https://api.whatsapp.com/send?phone=${WHATSAPP_PHONE}&text=${encodeURIComponent(`Bonjour MAXI PLUS SARL, je recherche une pièce : ${searchQuery || 'Pièce BTP'}.`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-5 py-2.5 rounded-xl btn-primary-mint text-xs font-black shadow-md"
+                  >
+                    Demander sur WhatsApp
+                  </a>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 md:grid-cols-2 gap-2.5 sm:gap-6 lg:gap-8 w-full">
+                {paginatedProducts.map(prod => (
+                  <div
+                    key={prod.id}
+                    className="catalog-card-2col rounded-2xl sm:rounded-3xl p-2.5 sm:p-5 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-6 group relative overflow-hidden shadow-sm hover:shadow-xl transition-all min-w-0"
+                  >
+                    {/* Boîte Image avec Zoom & Badges */}
+                    <div className="relative w-full sm:w-44 sm:h-44 aspect-square rounded-xl sm:rounded-2xl bg-gradient-to-br from-slate-50 to-slate-100 border border-slate-200/80 p-2 sm:p-3 flex items-center justify-center overflow-hidden flex-shrink-0">
+                      <img
+                        src={prod.image}
+                        alt={prod.name}
+                        className="w-full h-full object-contain transition-transform duration-500 group-hover:scale-110"
+                        onError={(e) => { e.target.src = 'assets/images/part_filter_oil.svg'; }}
+                      />
+                      <div className="absolute top-1.5 left-1.5 sm:top-2 sm:left-2 bg-slate-900/85 backdrop-blur-sm text-white text-[8px] sm:text-[9px] font-mono font-bold px-1.5 sm:px-2 py-0.5 rounded-md shadow-sm max-w-[85%] truncate">
+                        {prod.ref}
+                      </div>
+                      {prod.stock > 0 ? (
+                        <div className="absolute bottom-1.5 left-1.5 sm:bottom-2 sm:left-2 bg-emerald-100 text-emerald-800 text-[8px] sm:text-[9px] font-black px-1.5 sm:px-2 py-0.5 rounded-full border border-emerald-200 shadow-sm flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse flex-shrink-0"></span>
+                          <span className="sm:hidden">Stock ({prod.stock})</span>
+                          <span className="hidden sm:inline">En Stock ({prod.stock})</span>
+                        </div>
+                      ) : (
+                        <div className="absolute bottom-1.5 left-1.5 sm:bottom-2 sm:left-2 bg-amber-100 text-amber-800 text-[8px] sm:text-[9px] font-black px-1.5 sm:px-2 py-0.5 rounded-full border border-amber-200 shadow-sm">
+                          Sur commande
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Détails Produit */}
+                    <div className="flex-1 min-w-0 w-full flex flex-col justify-between space-y-2 sm:space-y-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="text-[8px] sm:text-[10px] font-black text-[#03300D] bg-[#81B39D]/20 px-2 sm:px-2.5 py-0.5 rounded-full uppercase tracking-wider truncate max-w-full">
+                            {prod.brand || 'SDLG / LiuGong'}
+                          </span>
+                          <span className="hidden sm:inline text-[10px] text-slate-400 font-semibold truncate">{prod.category_name || 'Pièce certifiée'}</span>
+                        </div>
+                        <h3 className="text-[11px] sm:text-base font-black text-[#03300D] font-display mt-1 sm:mt-1.5 line-clamp-2 leading-snug min-h-[2rem] sm:min-h-0 group-hover:text-emerald-800 transition-colors">
+                          {prod.name}
+                        </h3>
+                        <p className="hidden sm:block text-slate-500 text-xs mt-1.5 line-clamp-2 leading-relaxed">
+                          {prod.description}
+                        </p>
+                      </div>
+
+                      <div className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
+                        <div className="min-w-0">
+                          <div className="text-[8px] sm:text-[9px] text-slate-400 font-bold uppercase">Prix TTC</div>
+                          <div className="text-xs sm:text-lg font-black text-[#03300D] truncate">{formatFCFA(prod.price)}</div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
+                          <a
+                            href={`https://api.whatsapp.com/send?phone=${WHATSAPP_PHONE}&text=${encodeURIComponent(`Bonjour MAXI PLUS SARL, je souhaite commander la pièce : ${prod.name} (Réf : ${prod.ref}) au tarif de ${formatFCFA(prod.price)}.`)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-1.5 sm:p-2.5 rounded-lg sm:rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition-all flex-shrink-0"
+                            title="Commander directement sur WhatsApp (+225 07 09 36 50 23)"
+                          >
+                            <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>
+                          </a>
+
+                          <button
+                            onClick={() => addToCart(prod)}
+                            className="flex-1 sm:flex-initial justify-center px-2 sm:px-3.5 py-1.5 sm:py-2.5 rounded-lg sm:rounded-xl btn-primary-mint text-[#03300D] font-black text-[10px] sm:text-xs shadow-sm hover:shadow-md flex items-center gap-1 sm:gap-1.5 transition-all"
+                          >
+                            <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 4v16m8-8H4" />
+                            </svg>
+                            <span>Ajouter</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* BARRE DE PAGINATION PROFESSIONNELLE (20 PIÈCES PAR PAGE) */}
+            {filteredProducts.length > 0 && (() => {
+              const pages = [];
+              if (totalCatalogPages <= 7) {
+                for (let i = 1; i <= totalCatalogPages; i++) pages.push(i);
+              } else {
+                const set = new Set([1, totalCatalogPages, safeCatalogPage - 1, safeCatalogPage, safeCatalogPage + 1]);
+                const sorted = [...set].filter(p => p >= 1 && p <= totalCatalogPages).sort((a, b) => a - b);
+                for (let i = 0; i < sorted.length; i++) {
+                  if (i > 0 && sorted[i] - sorted[i - 1] > 1) pages.push('...');
+                  pages.push(sorted[i]);
+                }
+              }
+
+              return (
+                <div className="mt-10 bg-white rounded-2xl sm:rounded-3xl border border-slate-200 p-4 sm:px-6 sm:py-4 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
+                  <div className="text-xs text-slate-600 font-semibold text-center sm:text-left">
+                    Page <span className="font-black text-[#03300D]">{safeCatalogPage}</span> sur{' '}
+                    <span className="font-black text-[#03300D]">{totalCatalogPages}</span> •{' '}
+                    <span className="text-slate-400">20 pièces max / page ({filteredProducts.length} au total)</span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+                    <button
+                      onClick={() => goToCatalogPage(safeCatalogPage - 1)}
+                      disabled={safeCatalogPage <= 1}
+                      className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 border transition-all ${
+                        safeCatalogPage <= 1
+                          ? 'bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed'
+                          : 'bg-white text-[#03300D] border-slate-300 hover:bg-slate-50 hover:border-[#81B39D] shadow-sm'
+                      }`}
+                    >
+                      <span>←</span>
+                      <span>Précédent</span>
+                    </button>
+
+                    {pages.map((p, idx) =>
+                      p === '...' ? (
+                        <span key={`dots-${idx}`} className="px-2 text-xs font-bold text-slate-400">...</span>
+                      ) : (
+                        <button
+                          key={p}
+                          onClick={() => goToCatalogPage(p)}
+                          className={`w-9 h-9 rounded-xl text-xs font-black transition-all flex items-center justify-center ${
+                            safeCatalogPage === p
+                              ? 'bg-[#03300D] text-[#81B39D] shadow-md border border-[#03300D]'
+                              : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+                          }`}
+                        >
+                          {p}
+                        </button>
+                      )
+                    )}
+
+                    <button
+                      onClick={() => goToCatalogPage(safeCatalogPage + 1)}
+                      disabled={safeCatalogPage >= totalCatalogPages}
+                      className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 border transition-all ${
+                        safeCatalogPage >= totalCatalogPages
+                          ? 'bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed'
+                          : 'bg-[#03300D] text-white border-[#03300D] hover:bg-[#054a15] shadow-sm'
+                      }`}
+                    >
+                      <span>Suivant</span>
+                      <span>→</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+
+          </section>
+        </>
+      )}
 
       {/* 7. MODAL VIDÉO INTERACTIVE */}
       {videoModalOpen && (
@@ -1436,10 +1708,10 @@ function App() {
           <div>
             <h4 className="text-xs font-black uppercase tracking-wider text-[#03300D] mb-4">Navigation</h4>
             <ul className="space-y-2.5 text-xs text-slate-600 font-medium">
-              <li><a href="#accueil" className="hover:text-[#03300D]">Accueil</a></li>
-              <li><a href="#services" className="hover:text-[#03300D]">Nos Services</a></li>
-              <li><a href="#engins-location" className="hover:text-[#03300D]">Engins & Tracteurs</a></li>
-              <li><a href="#catalogue-pieces" className="hover:text-[#03300D]">Catalogue Pièces</a></li>
+              <li><a href="index.html#accueil" className="hover:text-[#03300D]">Accueil</a></li>
+              <li><a href="index.html#services" className="hover:text-[#03300D]">Nos Services</a></li>
+              <li><a href="index.html#engins-location" className="hover:text-[#03300D]">Engins & Tracteurs</a></li>
+              <li><a href="pieces.html" className="hover:text-[#03300D] font-bold text-[#03300D]">Nos Pièces (Catalogue)</a></li>
               <li><a href="admin.html" className="text-[#81B39D] font-bold hover:underline">Espace Administrateur</a></li>
             </ul>
           </div>
@@ -1447,12 +1719,9 @@ function App() {
           <div>
             <h4 className="text-xs font-black uppercase tracking-wider text-[#03300D] mb-4">Marques Couvertes</h4>
             <ul className="space-y-2 text-xs text-slate-600">
-              <li>• SDLG (Shandong Lingong)</li>
-              <li>• XCMG Construction Machinery</li>
-              <li>• LiuGong Machinery</li>
-              <li>• Shantui Construction</li>
-              <li>• SANY Heavy Industry</li>
-              <li>• Caterpillar & Komatsu</li>
+              {activeBrands.slice(0, 6).map(b => (
+                <li key={b.id || b.name}>• {b.name}{b.description ? ` (${b.description})` : ''}</li>
+              ))}
             </ul>
           </div>
 
@@ -1504,10 +1773,21 @@ function App() {
 
             <div className="p-6 flex-1 overflow-y-auto space-y-4">
               {cart.length === 0 ? (
-                <div className="text-center py-12">
-                  <svg className="w-16 h-16 text-slate-300 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
-                  <p className="text-sm font-bold text-slate-600">Votre panier est vide</p>
-                  <p className="text-xs text-slate-400 mt-1">Parcourez le catalogue et ajoutez vos pièces.</p>
+                <div className="text-center py-12 space-y-4">
+                  <div>
+                    <svg className="w-16 h-16 text-slate-300 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
+                    <p className="text-sm font-bold text-slate-600">Votre panier est vide</p>
+                    <p className="text-xs text-slate-400 mt-1">Parcourez le catalogue et ajoutez vos pièces.</p>
+                  </div>
+                  {!isPiecesPage && (
+                    <a
+                      href="pieces.html"
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl btn-primary-mint text-xs font-black shadow-sm"
+                    >
+                      <span>Parcourir Nos Pièces</span>
+                      <span>→</span>
+                    </a>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -1794,7 +2074,7 @@ function App() {
         <button
           onClick={() => navigateTo('home')}
           className={`flex flex-col items-center gap-1 text-[10px] font-bold ${
-            currentPage === 'home' ? 'text-[#81B39D]' : 'text-slate-400'
+            !isPiecesPage && currentPage === 'home' ? 'text-[#81B39D]' : 'text-slate-400'
           }`}
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg>
@@ -1804,22 +2084,22 @@ function App() {
         <button
           onClick={() => navigateTo('rental')}
           className={`flex flex-col items-center gap-1 text-[10px] font-bold ${
-            currentPage === 'rental' ? 'text-[#81B39D]' : 'text-slate-400'
+            !isPiecesPage && currentPage === 'rental' ? 'text-[#81B39D]' : 'text-slate-400'
           }`}
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>
           <span>Location</span>
         </button>
 
-        <button
-          onClick={() => navigateTo('products')}
+        <a
+          href="pieces.html"
           className={`flex flex-col items-center gap-1 text-[10px] font-bold ${
-            currentPage === 'products' ? 'text-[#81B39D]' : 'text-slate-400'
+            isPiecesPage || currentPage === 'products' ? 'text-[#81B39D]' : 'text-slate-400'
           }`}
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
           <span>Pièces</span>
-        </button>
+        </a>
 
         <button
           onClick={() => setIsCartOpen(true)}

@@ -350,7 +350,21 @@
         image_url: "assets/images/cta_banner.svg",
         description: "Image de fond bannière devis d'urgence"
       }
-    }
+    },
+    brands: [
+      { id: 1, name: "SDLG", description: "Pelles & Chargeuses", icon: "🚜", image: "", active: 1 },
+      { id: 2, name: "XCMG", description: "Engins Lourds BTP", icon: "🏗️", image: "", active: 1 },
+      { id: 3, name: "LIUGONG", description: "Chargeuses & Niveleuses", icon: "⚙️", image: "", active: 1 },
+      { id: 4, name: "SHANTUI", description: "Bulldozers & Bouteurs", icon: "🚧", image: "", active: 1 },
+      { id: 5, name: "SANY", description: "Grues & Terrassement", icon: "🛠️", image: "", active: 1 },
+      { id: 6, name: "CATERPILLAR", description: "Moteurs & Pièces Cat", icon: "⚡", image: "", active: 1 },
+      { id: 7, name: "KOMATSU", description: "Hydraulique & Chantiers", icon: "🔧", image: "", active: 1 },
+      { id: 8, name: "HOWO SINOTRUK", description: "Bennes 6x4 & 8x4", icon: "🚛", image: "", active: 1 },
+      { id: 9, name: "SHACMAN", description: "Tracteurs Routiers F3000", icon: "🚚", image: "", active: 1 },
+      { id: 10, name: "WEICHAI", description: "Moteurs Diesel WD615", icon: "🔩", image: "", active: 1 },
+      { id: 11, name: "CUMMINS", description: "Motorisation Industrielle", icon: "🔋", image: "", active: 1 },
+      { id: 12, name: "HELI", description: "Chariots Élévateurs 3T-5T", icon: "📦", image: "", active: 1 }
+    ]
   };
 
   // Chargement / Sauvegarde LocalStorage
@@ -360,6 +374,10 @@
       if (stored) {
         const parsed = JSON.parse(stored);
         if (parsed.products && parsed.machines && parsed.categories && parsed.settings) {
+          if (!Array.isArray(parsed.brands)) {
+            parsed.brands = JSON.parse(JSON.stringify(INITIAL_DATA.brands));
+            saveDatabase(parsed);
+          }
           return parsed;
         }
       }
@@ -839,6 +857,67 @@
         } catch (err) {
           return jsonResponse({ error: 'Erreur lors du traitement du fichier' }, 500);
         }
+      }
+    }
+
+    // 7. /api/brands.php
+    if (pathPart.endsWith('brands.php')) {
+      if (!Array.isArray(db.brands)) {
+        db.brands = JSON.parse(JSON.stringify(INITIAL_DATA.brands));
+        saveDatabase(db);
+      }
+
+      if (method === 'GET') {
+        const id = params.get('id');
+        if (id) {
+          const item = db.brands.find(b => b.id == id);
+          if (!item) return jsonResponse({ error: 'Marque introuvable' }, 404);
+          return jsonResponse(item);
+        }
+        return jsonResponse({
+          success: true,
+          brands: [...db.brands]
+        });
+      }
+
+      if (method === 'POST') {
+        const newId = (db.brands.reduce((max, b) => Math.max(max, b.id || 0), 0) || 0) + 1;
+        const newBrand = {
+          id: newId,
+          name: (body.name || 'NOUVELLE MARQUE').trim(),
+          description: (body.description || 'Pièces & Engins BTP').trim(),
+          icon: body.icon || '⚙️',
+          image: body.image || '',
+          active: body.active !== undefined ? (body.active ? 1 : 0) : 1,
+          created_at: new Date().toISOString().replace('T', ' ').substring(0, 19)
+        };
+        db.brands.push(newBrand);
+        saveDatabase(db);
+        return jsonResponse({ success: true, message: 'Marque ajoutée avec succès !', id: newId, brand: newBrand });
+      }
+
+      if (method === 'PUT') {
+        const idx = db.brands.findIndex(b => b.id == body.id);
+        if (idx >= 0) {
+          db.brands[idx] = {
+            ...db.brands[idx],
+            name: body.name !== undefined ? body.name.trim() : db.brands[idx].name,
+            description: body.description !== undefined ? body.description.trim() : db.brands[idx].description,
+            icon: body.icon !== undefined ? body.icon : db.brands[idx].icon,
+            image: body.image !== undefined ? body.image : db.brands[idx].image,
+            active: body.active !== undefined ? (body.active ? 1 : 0) : db.brands[idx].active
+          };
+          saveDatabase(db);
+          return jsonResponse({ success: true, message: 'Marque modifiée avec succès !' });
+        }
+        return jsonResponse({ error: 'Marque non trouvée' }, 404);
+      }
+
+      if (method === 'DELETE') {
+        const id = params.get('id');
+        db.brands = db.brands.filter(b => b.id != id);
+        saveDatabase(db);
+        return jsonResponse({ success: true, message: 'Marque supprimée avec succès !' });
       }
     }
 
