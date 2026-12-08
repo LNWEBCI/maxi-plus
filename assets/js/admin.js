@@ -36,6 +36,33 @@ function AdminApp() {
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState('');
 
+  // Inscription administrateur (code d'invitation + confirmation par e-mail)
+  const [authMode, setAuthMode] = useState('login'); // 'login' | 'signup'
+  const [signupEmail, setSignupEmail] = useState('');
+  const [signupPassword, setSignupPassword] = useState('');
+  const [signupPassword2, setSignupPassword2] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
+  const [signupLoading, setSignupLoading] = useState(false);
+  const [signupError, setSignupError] = useState('');
+  const [authInfo, setAuthInfo] = useState('');
+
+  // Retour du lien de confirmation envoyé par e-mail (#...type=signup ou #error=...)
+  useEffect(() => {
+    const hash = window.location.hash || '';
+    if (!hash) return;
+    const params = new URLSearchParams(hash.replace(/^#/, ''));
+    if (params.get('type') === 'signup' && params.get('access_token')) {
+      setAuthInfo('Votre e-mail est confirmé. Connectez-vous avec votre adresse et votre mot de passe.');
+    } else if (params.get('error')) {
+      setLoginError(params.get('error_code') === 'otp_expired'
+        ? 'Le lien de confirmation a expiré. Inscrivez-vous à nouveau pour recevoir un nouveau lien.'
+        : 'Le lien de confirmation est invalide.');
+    } else {
+      return;
+    }
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  }, []);
+
   // Sidebar Controls
   const [activeTab, setActiveTab] = useState('overview'); // 'overview', 'orders', 'products', 'machines', 'brands', 'site_images'
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -186,6 +213,43 @@ function AdminApp() {
       setLoginError('Impossible de joindre le serveur.');
     } finally {
       setLoginLoading(false);
+    }
+  };
+
+  const handleSignup = async (e) => {
+    e.preventDefault();
+    setSignupError('');
+    if (signupPassword.length < 8) {
+      setSignupError('Le mot de passe doit contenir au moins 8 caractères.');
+      return;
+    }
+    if (signupPassword !== signupPassword2) {
+      setSignupError('Les deux mots de passe ne sont pas identiques.');
+      return;
+    }
+    setSignupLoading(true);
+    try {
+      const res = await fetch('../api/auth.php?action=signup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: signupEmail, password: signupPassword, invite_code: inviteCode })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setAuthInfo(data.message);
+        setEmail(signupEmail);
+        setPassword('');
+        setSignupPassword('');
+        setSignupPassword2('');
+        setInviteCode('');
+        setAuthMode('login');
+      } else {
+        setSignupError(data.error || 'Inscription impossible.');
+      }
+    } catch (err) {
+      setSignupError('Impossible de joindre le serveur.');
+    } finally {
+      setSignupLoading(false);
     }
   };
 
@@ -506,6 +570,98 @@ function AdminApp() {
             <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Administration Centrale</p>
           </div>
 
+          {authInfo && (
+            <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-2xl text-xs text-emerald-800 font-bold flex items-center gap-2">
+              <svg className="w-4 h-4 text-emerald-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg>
+              <span>{authInfo}</span>
+            </div>
+          )}
+
+          {authMode === 'signup' ? (
+          <form onSubmit={handleSignup} className="space-y-4">
+            <div className="text-center">
+              <h2 className="text-sm font-black text-[#03300D]">Créer un compte administrateur</h2>
+              <p className="text-[11px] text-slate-500 mt-1">Un e-mail de confirmation vous sera envoyé.</p>
+            </div>
+
+            {signupError && (
+              <div className="p-3.5 bg-red-50 border border-red-200 rounded-2xl text-xs text-red-700 font-bold">
+                {signupError}
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Adresse e-mail</label>
+              <input
+                type="email"
+                required
+                autoComplete="email"
+                value={signupEmail}
+                onChange={(e) => setSignupEmail(e.target.value)}
+                placeholder="vous@maxiplus.ci"
+                className="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#81B39D] outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Mot de passe (8 caractères minimum)</label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={signupPassword}
+                onChange={(e) => setSignupPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#81B39D] outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Confirmer le mot de passe</label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={signupPassword2}
+                onChange={(e) => setSignupPassword2(e.target.value)}
+                placeholder="••••••••"
+                className="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#81B39D] outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Code d'invitation</label>
+              <input
+                type="password"
+                required
+                autoComplete="off"
+                value={inviteCode}
+                onChange={(e) => setInviteCode(e.target.value)}
+                placeholder="Code fourni par MAXI PLUS"
+                className="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#81B39D] outline-none"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={signupLoading}
+              className="w-full py-3.5 rounded-xl btn-primary-mint text-xs font-extrabold shadow-lg flex items-center justify-center gap-2"
+            >
+              {signupLoading ? <span>Création du compte...</span> : <span>Créer mon compte administrateur</span>}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => { setAuthMode('login'); setSignupError(''); }}
+              className="w-full py-3 rounded-xl border border-slate-300 text-xs font-extrabold text-slate-700 hover:bg-slate-50"
+            >
+              J'ai déjà un compte : Se connecter
+            </button>
+          </form>
+          ) : (
+          <>
           {loginError && (
             <div className="p-3.5 bg-red-50 border border-red-200 rounded-2xl text-xs text-red-700 font-bold flex items-center gap-2">
               <svg className="w-4 h-4 text-red-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
@@ -551,7 +707,17 @@ function AdminApp() {
             >
               {loginLoading ? <span>Vérification...</span> : <span>Se Connecter au Tableau de Bord</span>}
             </button>
+
+            <button
+              type="button"
+              onClick={() => { setAuthMode('signup'); setLoginError(''); setAuthInfo(''); }}
+              className="w-full py-3 rounded-xl border-2 border-[#03300D] text-xs font-extrabold text-[#03300D] hover:bg-slate-50"
+            >
+              S'inscrire
+            </button>
           </form>
+          </>
+          )}
 
           <div className="text-center pt-2">
             <a href={publicHomeHref} className="text-xs text-slate-500 hover:text-[#03300D] font-bold">
