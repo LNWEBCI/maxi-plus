@@ -239,74 +239,7 @@
         created_at: "2026-11-23 00:23:03"
       }
     ],
-    orders: [
-      {
-        id: 1,
-        order_ref: "CMD-2026-001",
-        customer_name: "Entreprise Ivoirienne de Terrassement (EIT)",
-        customer_phone: "+225 07 45 88 12 34",
-        customer_email: "contact@eit-ci.com",
-        customer_city: "Abidjan - Yopougon Zone Industrielle",
-        type: "Vente Pièces",
-        items_json: JSON.stringify([
-          { name: "Filtre à Huile Moteur SDLG / Weichai WD615", quantity: 4, price: 25000 },
-          { name: "Dents de Godet Pelle 20T SDLG", quantity: 10, price: 18500 },
-          { name: "Flexible Hydraulique 4 Nappes", quantity: 2, price: 45000 }
-        ]),
-        total_amount: 375000,
-        status: "Confirmée",
-        notes: "Livraison urgente sur chantier 4ème Pont Yopougon.",
-        created_at: "2026-11-23 00:23:03"
-      },
-      {
-        id: 2,
-        order_ref: "CMD-2026-002",
-        customer_name: "BTP Génie Civil Kouassi & Frères",
-        customer_phone: "+225 05 12 33 44 55",
-        customer_email: "kouassi.btp@gmail.com",
-        customer_city: "San-Pedro",
-        type: "Location Engin",
-        items_json: JSON.stringify([
-          { name: "Pelle Hydraulique SDLG E6210F (21 Tonnes)", duration: "15 jours", rate_day: 220000 }
-        ]),
-        total_amount: 3300000,
-        status: "En cours de livraison / En location",
-        notes: "Location avec chauffeur opérateur qualifié pour aménagement portuaire.",
-        created_at: "2026-11-23 00:23:03"
-      },
-      {
-        id: 4,
-        order_ref: "CMD-2026-8D933",
-        customer_name: "N'guessan",
-        customer_phone: "0758951226",
-        customer_email: "",
-        customer_city: "Abidjan",
-        type: "Vente Pièces",
-        items_json: JSON.stringify([
-          { id: 8, name: "Phare de Travail LED Chantier 48W 24V Étanche", ref: "ELEC-LED-48W", price: 18000, quantity: 1, total: 18000 }
-        ]),
-        total_amount: 18000,
-        status: "En attente",
-        notes: "je veux valider la commande de cette pièce",
-        created_at: "2026-11-24 00:47:51"
-      },
-      {
-        id: 5,
-        order_ref: "CMD-2026-6E961",
-        customer_name: "LNWEB",
-        customer_phone: "0595356928",
-        customer_email: "",
-        customer_city: "Abidjan",
-        type: "Location Engin",
-        items_json: JSON.stringify([
-          { machine_id: 1, name: "Pelle Hydraulique SDLG E6210F (21 Tonnes)", type: "Pelle Mécanique", brand: "SDLG", duration: "3 Jour(s)", rate: 220000, total: 660000 }
-        ]),
-        total_amount: 660000,
-        status: "En attente",
-        notes: "Location: Pelle Hydraulique SDLG E6210F (21 Tonnes). Chantier: Abidjan.",
-        created_at: "2026-11-24 01:43:35"
-      }
-    ],
+    orders: [],
     settings: {
       hero_title: {
         key_name: "hero_title",

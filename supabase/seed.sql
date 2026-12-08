@@ -36,13 +36,8 @@ insert into public.machines (id, name, type, brand, model, price_day, price_mont
   (6, 'Chariot Élévateur Diesel Heli CPCD35 (3.5 Tonnes)', 'Manutention', 'Heli', 'CPCD35', 65000, 1400000, 16500000, 1, 0, 'Capacité: 3500 kg | Hauteur mât triplex: 4.8m | Déplacement latéral des fourches | Pneus pleins souples', 'En maintenance', 'assets/images/machine_forklift.svg', 1, '2026-11-23 00:23:03+00')
 on conflict (id) do nothing;
 
--- 4. Commandes initiales
-insert into public.orders (id, order_ref, customer_name, customer_phone, customer_email, customer_city, type, items_json, total_amount, status, notes, created_at) values
-  (1, 'CMD-2026-001', 'Entreprise Ivoirienne de Terrassement (EIT)', '+225 07 45 88 12 34', 'contact@eit-ci.com', 'Abidjan - Yopougon Zone Industrielle', 'Vente Pièces', '[{"name":"Filtre à Huile Moteur SDLG / Weichai WD615","quantity":4,"price":25000},{"name":"Dents de Godet Pelle 20T SDLG","quantity":10,"price":18500},{"name":"Flexible Hydraulique 4 Nappes","quantity":2,"price":45000}]'::jsonb, 375000, 'Confirmée', 'Livraison urgente sur chantier 4ème Pont Yopougon.', '2026-11-23 00:23:03+00'),
-  (2, 'CMD-2026-002', 'BTP Génie Civil Kouassi & Frères', '+225 05 12 33 44 55', 'kouassi.btp@gmail.com', 'San-Pedro', 'Location Engin', '[{"name":"Pelle Hydraulique SDLG E6210F (21 Tonnes)","duration":"15 jours","rate_day":220000}]'::jsonb, 3300000, 'En cours de livraison / En location', 'Location avec chauffeur opérateur qualifié pour aménagement portuaire.', '2026-11-23 00:23:03+00'),
-  (4, 'CMD-2026-8D933', 'N''guessan', '0758951226', '', 'Abidjan', 'Vente Pièces', '[{"id":8,"name":"Phare de Travail LED Chantier 48W 24V Étanche","ref":"ELEC-LED-48W","price":18000,"quantity":1,"total":18000}]'::jsonb, 18000, 'En attente', 'je veux valider la commande de cette pièce', '2026-11-24 00:47:51+00'),
-  (5, 'CMD-2026-6E961', 'LNWEB', '0595356928', '', 'Abidjan', 'Location Engin', '[{"machine_id":1,"name":"Pelle Hydraulique SDLG E6210F (21 Tonnes)","type":"Pelle Mécanique","brand":"SDLG","duration":"3 Jour(s)","rate":220000,"total":660000}]'::jsonb, 660000, 'En attente', 'Location: Pelle Hydraulique SDLG E6210F (21 Tonnes). Chantier: Abidjan.', '2026-11-24 01:43:35+00')
-on conflict (id) do nothing;
+-- 4. Commandes : aucune donnée client dans ce fichier (dépôt public).
+--    Les commandes réelles sont enregistrées directement dans Supabase.
 
 -- 5. Marques BTP
 insert into public.brands (id, name, description, icon, image, active) values
