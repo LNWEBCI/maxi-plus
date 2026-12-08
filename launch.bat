@@ -10,7 +10,6 @@ echo Initialisation du serveur PHP local sur le port 8000...
 echo.
 echo URL Publique (Client) : http://127.0.0.1:8000/
 echo URL Administration   : http://127.0.0.1:8000/admin/
-echo Identifiants Admin   : admin@maxiplus.ci / admin123
 echo.
 echo Si XAMPP Apache est deja lance, vous pouvez aussi acceder via :
 echo http://localhost/Maxi%%20Plus/

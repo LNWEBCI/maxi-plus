@@ -31,8 +31,8 @@ const resolveAssetPath = (url) => {
 function AdminApp() {
   const publicHomeHref = window.location.pathname.includes('/admin/') ? '../index.html' : 'index.html';
   const [auth, setAuth] = useState(window.ADMIN_BOOTSTRAP || { isAuth: false, user: null });
-  const [email, setEmail] = useState('admin@maxiplus.ci');
-  const [password, setPassword] = useState('admin123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState('');
 
@@ -273,6 +273,8 @@ function AdminApp() {
       if (data.success) {
         setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: newStatus } : o));
         showToast(`Statut commande mis à jour : ${newStatus}`);
+      } else {
+        alert(data.error || 'Erreur mise à jour statut');
       }
     } catch (err) {
       showToast('Erreur mise à jour statut', 'error');
@@ -341,6 +343,8 @@ function AdminApp() {
       if (data.success) {
         setMachines(prev => prev.map(m => m.id === machineId ? { ...m, status: newStatus } : m));
         showToast(`Statut engin mis à jour : ${newStatus}`);
+      } else {
+        alert(data.error || 'Erreur statut engin');
       }
     } catch (err) {
       showToast('Erreur statut engin', 'error');
@@ -434,6 +438,8 @@ function AdminApp() {
             ? `${mach.name} activé en vente (visible sur Engins en vente) !`
             : `${mach.name} retiré de la liste Engins en vente.`
         );
+      } else {
+        alert(data.error || 'Erreur mise à jour statut vente');
       }
     } catch (err) {
       showToast('Erreur mise à jour statut vente', 'error');
@@ -479,6 +485,8 @@ function AdminApp() {
       if (data.success) {
         setBrands(prev => prev.map(b => b.id === brand.id ? { ...b, active: nextActive } : b));
         showToast(nextActive ? `${brand.name} affichée sur l'accueil` : `${brand.name} masquée de l'accueil`);
+      } else {
+        alert(data.error || 'Erreur mise à jour marque');
       }
     } catch (err) {
       showToast('Erreur mise à jour marque', 'error');
@@ -512,6 +520,8 @@ function AdminApp() {
           [keyName]: { ...(prev[keyName] || {}), image_url: newImageUrl }
         }));
         showToast('Image du site mise à jour avec succès !');
+      } else {
+        alert(data.error || 'Erreur mise à jour image');
       }
     } catch (err) {
       showToast('Erreur mise à jour image', 'error');
@@ -548,10 +558,11 @@ function AdminApp() {
       const matchStatus = orderFilter === 'all' || o.status === orderFilter;
       const q = (orderSearch || globalSearch).toLowerCase().trim();
       const matchSearch = !q || 
-        o.order_ref.toLowerCase().includes(q) || 
-        o.customer_name.toLowerCase().includes(q) || 
-        o.customer_phone.includes(q) || 
-        o.customer_city.toLowerCase().includes(q);
+        (o.order_ref || '').toLowerCase().includes(q) ||
+        (o.customer_name || '').toLowerCase().includes(q) ||
+        (o.customer_phone || '').includes(q) ||
+        (o.customer_city || '').toLowerCase().includes(q) ||
+        (o.type || '').toLowerCase().includes(q);
       return matchStatus && matchSearch;
     });
   }, [orders, orderFilter, orderSearch, globalSearch]);
@@ -677,7 +688,7 @@ function AdminApp() {
                 required 
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@maxiplus.ci"
+                placeholder="vous@maxiplus.ci"
                 className="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#81B39D] outline-none"
               />
             </div>
@@ -692,12 +703,6 @@ function AdminApp() {
                 placeholder="••••••••"
                 className="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#81B39D] outline-none"
               />
-            </div>
-
-            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-[11px] text-slate-500">
-              <span className="font-bold text-slate-700">Identifiants configurés :</span><br/>
-              Email: <code className="text-[#03300D] font-bold">admin@maxiplus.ci</code><br/>
-              Mot de passe: <code className="text-[#03300D] font-bold">admin123</code>
             </div>
 
             <button 
@@ -1079,7 +1084,22 @@ function AdminApp() {
 
         {/* CONTENU PRINCIPAL DE L'ONGLET */}
         <main className="p-6 lg:p-8 space-y-8 flex-1">
-          
+
+          {/* Avertissement : connexion sans session Supabase => rien n'est enregistré dans la base */}
+          {window.SUPABASE_CONFIG?.url && !window.MaxiDB?.getAuth()?.access_token && (
+            <div className="p-4 bg-amber-50 border-2 border-amber-300 rounded-2xl text-xs text-amber-900 flex items-start gap-3">
+              <svg className="w-5 h-5 text-amber-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" /></svg>
+              <div className="space-y-1">
+                <div className="font-extrabold text-sm">Connexion de secours : mode consultation uniquement</div>
+                <div>
+                  Vous n'êtes pas connecté avec un compte administrateur Supabase. Les commandes et devis ne peuvent pas être
+                  affichés, et vos ajouts, modifications et suppressions <strong>ne seront pas enregistrés</strong> dans la base de données.
+                  Déconnectez-vous puis reconnectez-vous avec votre compte administrateur Supabase.
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* 1. ONGLET : VUE D'ENSEMBLE */}
           {activeTab === 'overview' && (
             <div className="space-y-8 animate-fade-up">

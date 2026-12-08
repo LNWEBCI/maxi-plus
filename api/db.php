@@ -107,7 +107,7 @@ CREATE TABLE IF NOT EXISTS site_settings (
 $checkCount = $pdo->query("SELECT COUNT(*) as count FROM users")->fetch();
 if ($checkCount['count'] == 0) {
     // 1. Utilisateur Admin par défaut
-    $adminPassword = password_hash('admin123', PASSWORD_BCRYPT);
+    $adminPassword = password_hash('Admin226', PASSWORD_BCRYPT);
     $stmt = $pdo->prepare("INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)");
     $stmt->execute(['Administrateur MAXI PLUS', 'admin@maxiplus.ci', $adminPassword, 'admin']);
 
