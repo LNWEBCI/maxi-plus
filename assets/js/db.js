@@ -433,9 +433,40 @@
     return !!(cfg && cfg.url && cfg.publishableKey && cfg.url.startsWith('https://'));
   }
 
-  async function sbRequest(path, method = 'GET', payload = null, extraHeaders = {}) {
+  // Renouvelle la session Supabase avant expiration (le jeton d'accès dure ~1 h)
+  async function getFreshAuth() {
     const cfg = window.SUPABASE_CONFIG;
     const auth = getStoredAuth();
+    if (!auth?.access_token || !auth.refresh_token || !auth.expires_at) return auth;
+    if (Date.now() < (auth.expires_at - 60) * 1000) return auth;
+    try {
+      const res = await nativeFetch(`${cfg.url}/auth/v1/token?grant_type=refresh_token`, {
+        method: 'POST',
+        headers: { 'apikey': cfg.publishableKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: auth.refresh_token })
+      });
+      if (!res.ok) {
+        clearStoredAuth();
+        return { isAuth: false, user: null };
+      }
+      const json = await res.json();
+      const updated = {
+        ...auth,
+        access_token: json.access_token,
+        refresh_token: json.refresh_token,
+        expires_at: json.expires_at,
+        user: { ...auth.user, access_token: json.access_token }
+      };
+      localStorage.setItem(AUTH_KEY, JSON.stringify(updated));
+      return updated;
+    } catch (e) {
+      return auth;
+    }
+  }
+
+  async function sbRequest(path, method = 'GET', payload = null, extraHeaders = {}) {
+    const cfg = window.SUPABASE_CONFIG;
+    const auth = await getFreshAuth();
     const bearer = auth?.access_token || cfg.publishableKey;
     const headers = {
       'apikey': cfg.publishableKey,
@@ -718,8 +749,18 @@
             if (authRes.ok) {
               const authJson = await authRes.json();
               const user = { id: authJson.user?.id || 1, name: 'Administrateur MAXI PLUS', email, role: 'admin', access_token: authJson.access_token };
-              localStorage.setItem(AUTH_KEY, JSON.stringify({ isAuth: true, user, access_token: authJson.access_token }));
+              localStorage.setItem(AUTH_KEY, JSON.stringify({
+                isAuth: true,
+                user,
+                access_token: authJson.access_token,
+                refresh_token: authJson.refresh_token,
+                expires_at: authJson.expires_at
+              }));
               return jsonResponse({ success: true, user, message: 'Connexion Supabase réussie.' });
+            }
+            const errJson = await authRes.json().catch(() => ({}));
+            if (errJson.error_code === 'email_not_confirmed' || /not confirmed/i.test(errJson.msg || errJson.error_description || '')) {
+              return jsonResponse({ success: false, error: 'Votre e-mail n\'est pas encore confirmé. Cliquez sur le lien reçu par e-mail, puis reconnectez-vous.' }, 401);
             }
           } catch (e) {}
           if (email === 'admin@maxiplus.ci' && pwd === 'admin123') {
@@ -728,6 +769,40 @@
             return jsonResponse({ success: true, user, message: 'Connexion réussie.' });
           }
           return jsonResponse({ success: false, error: 'Identifiants invalides' }, 401);
+        }
+        if (method === 'POST' && action === 'signup') {
+          const email = (body.email || '').trim().toLowerCase();
+          const pwd = body.password || '';
+          const inviteCode = (body.invite_code || '').trim();
+          if (!email || pwd.length < 8 || !inviteCode) {
+            return jsonResponse({ success: false, error: 'E-mail, mot de passe (8 caractères minimum) et code d\'invitation sont obligatoires.' }, 400);
+          }
+          // Après confirmation, Supabase renvoie vers cette même page d'administration
+          const redirectTo = window.location.origin + window.location.pathname;
+          try {
+            const res = await nativeFetch(`${cfg.url}/auth/v1/signup?redirect_to=${encodeURIComponent(redirectTo)}`, {
+              method: 'POST',
+              headers: { 'apikey': cfg.publishableKey, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email, password: pwd, data: { invite_code: inviteCode } })
+            });
+            const json = await res.json().catch(() => ({}));
+            if (res.ok) {
+              return jsonResponse({ success: true, message: `Compte créé. Un e-mail de confirmation a été envoyé à ${email}. Cliquez sur le lien qu'il contient, puis connectez-vous.` });
+            }
+            const msg = json.msg || json.error_description || json.message || '';
+            if (/database error saving new user|invalid_invite_code/i.test(msg) || res.status === 500) {
+              return jsonResponse({ success: false, error: 'Code d\'invitation invalide.' }, 403);
+            }
+            if (json.error_code === 'weak_password' || /password/i.test(msg)) {
+              return jsonResponse({ success: false, error: 'Mot de passe trop faible : utilisez au moins 8 caractères avec lettres et chiffres.' }, 400);
+            }
+            if (json.error_code === 'over_email_send_rate_limit' || res.status === 429) {
+              return jsonResponse({ success: false, error: 'Trop de tentatives. Réessayez dans quelques minutes.' }, 429);
+            }
+            return jsonResponse({ success: false, error: msg || 'Inscription impossible pour le moment.' }, res.status);
+          } catch (e) {
+            return jsonResponse({ success: false, error: 'Impossible de joindre Supabase.' }, 502);
+          }
         }
         if (method === 'POST' && action === 'logout') {
           clearStoredAuth();
