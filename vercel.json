@@ -4,7 +4,8 @@
   "rewrites": [
     { "source": "/admin", "destination": "/admin.html" },
     { "source": "/admin/", "destination": "/admin/index.html" },
-    { "source": "/nos-pieces", "destination": "/pieces.html" }
+    { "source": "/nos-pieces", "destination": "/pieces.html" },
+    { "source": "/vente", "destination": "/engins-en-vente.html" }
   ],
   "headers": [
     {

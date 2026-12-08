@@ -8,9 +8,10 @@ const formatFCFA = (amount) => {
 
 function App() {
   const isPiecesPage = window.MAXI_PAGE === 'pieces' || window.location.pathname.toLowerCase().includes('pieces');
+  const isSalePage = window.MAXI_PAGE === 'sale' || window.location.pathname.toLowerCase().includes('engins-en-vente');
 
   const [siteData, setSiteData] = useState(window.INITIAL_SITE_DATA || {});
-  const [currentPage, setCurrentPage] = useState(isPiecesPage ? 'products' : 'home'); // 'home', 'services', 'rental', 'products', 'contact'
+  const [currentPage, setCurrentPage] = useState(isPiecesPage ? 'products' : (isSalePage ? 'sale' : 'home')); // 'home', 'services', 'rental', 'sale', 'products', 'contact'
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [machines, setMachines] = useState([]);
@@ -30,12 +31,16 @@ function App() {
 
   // Écouter le hash de l'URL pour scroller / naviguer proprement
   useEffect(() => {
-    if (isPiecesPage) return;
+    if (isPiecesPage || isSalePage) return;
 
     const handleHashChange = () => {
       const hash = window.location.hash.replace('#', '').trim();
       if (hash === 'catalogue-pieces' || hash === 'pieces') {
         window.location.href = 'pieces.html';
+        return;
+      }
+      if (hash === 'engins-en-vente' || hash === 'vente') {
+        window.location.href = 'engins-en-vente.html';
         return;
       }
       if (['services', 'engins-location', 'location', 'contact'].includes(hash)) {
@@ -56,7 +61,7 @@ function App() {
     handleHashChange();
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
-  }, [isPiecesPage]);
+  }, [isPiecesPage, isSalePage]);
 
   const navigateTo = (page) => {
     if (page === 'products') {
@@ -68,7 +73,16 @@ function App() {
       return;
     }
 
-    if (isPiecesPage) {
+    if (page === 'sale') {
+      if (!isSalePage) {
+        window.location.href = 'engins-en-vente.html';
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      return;
+    }
+
+    if (isPiecesPage || isSalePage) {
       if (page === 'home') window.location.href = 'index.html';
       else if (page === 'services') window.location.href = 'index.html#services';
       else if (page === 'rental') window.location.href = 'index.html#location';
@@ -98,6 +112,8 @@ function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [currentCatalogPage, setCurrentCatalogPage] = useState(1);
   const [selectedMachineType, setSelectedMachineType] = useState('all');
+  const [selectedSaleType, setSelectedSaleType] = useState('all');
+  const [saleSearchQuery, setSaleSearchQuery] = useState('');
 
   // Gestion du panier (Cart) persisté entre index.html et pieces.html
   const [cart, setCart] = useState(() => {
@@ -111,7 +127,7 @@ function App() {
   useEffect(() => {
     try {
       localStorage.setItem('MAXI_PLUS_CART_V1', JSON.stringify(cart));
-    } catch (e) {}
+    } catch (e) { }
   }, [cart]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [orderSuccess, setOrderSuccess] = useState(null);
@@ -119,6 +135,7 @@ function App() {
 
   // Modals interactifs
   const [bookingMachine, setBookingMachine] = useState(null);
+  const [buyingMachine, setBuyingMachine] = useState(null);
   const [rentalDuration, setRentalDuration] = useState(1);
   const [rentalDurationUnit, setRentalDurationUnit] = useState('days'); // 'days' ou 'months'
   const [videoModalOpen, setVideoModalOpen] = useState(false);
@@ -251,13 +268,30 @@ function App() {
     return [...half, ...half];
   }, [activeBrands]);
 
-  // Filtrage des engins
+  // Filtrage des engins en location
   const filteredMachines = useMemo(() => {
     return machines.filter(m => {
+      if (m.for_rent === 0 || m.for_rent === false) return false;
       if (selectedMachineType === 'all') return true;
       return m.type.toLowerCase().includes(selectedMachineType.toLowerCase());
     });
   }, [machines, selectedMachineType]);
+
+  // Filtrage des engins en vente (y compris ceux activés depuis la location)
+  const saleMachines = useMemo(() => {
+    return machines.filter(m => {
+      const isForSale = m.for_sale === 1 || m.for_sale === true;
+      if (!isForSale) return false;
+      const matchType = selectedSaleType === 'all' || m.type?.toLowerCase().includes(selectedSaleType.toLowerCase());
+      const q = saleSearchQuery.toLowerCase().trim();
+      const matchQuery = !q ||
+        m.name?.toLowerCase().includes(q) ||
+        m.brand?.toLowerCase().includes(q) ||
+        m.model?.toLowerCase().includes(q) ||
+        m.type?.toLowerCase().includes(q);
+      return matchType && matchQuery;
+    });
+  }, [machines, selectedSaleType, saleSearchQuery]);
 
   // Ajout au panier avec animation Bump
   const addToCart = (product) => {
@@ -357,6 +391,75 @@ function App() {
       }
     } catch (err) {
       alert('Erreur réseau lors de la commande.');
+    } finally {
+      setIsSubmittingOrder(false);
+    }
+  };
+
+  // Demande d'achat d'un engin en vente avec envoi WhatsApp automatique au +225 07 09 36 50 23
+  const handleMachinePurchase = async (e) => {
+    e.preventDefault();
+    if (!customerName || !customerPhone) {
+      alert('Veuillez renseigner votre nom et numéro de téléphone.');
+      return;
+    }
+
+    const totalSale = parseInt(buyingMachine.sale_price) || 0;
+
+    try {
+      setIsSubmittingOrder(true);
+      const res = await fetch('api/orders.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer_name: customerName,
+          customer_phone: customerPhone,
+          customer_email: customerEmail,
+          customer_city: customerCity,
+          type: 'Vente Engin',
+          items: [{
+            machine_id: buyingMachine.id,
+            name: buyingMachine.name,
+            type: buyingMachine.type,
+            brand: buyingMachine.brand,
+            quantity: 1,
+            price: totalSale,
+            total: totalSale
+          }],
+          total_amount: totalSale,
+          notes: `Achat Engin: ${buyingMachine.name}. Ville: ${customerCity}. ${orderNotes}`
+        })
+      });
+
+      const data = await res.json();
+      if (data.success) {
+        const orderRef = data.order_ref;
+        const priceLabel = totalSale > 0 ? formatFCFA(totalSale) : 'Sur devis';
+        const waMsg = `🚜 *DEMANDE D'ACHAT D'ENGIN BTP*\n🏢 *MAXI PLUS SARL - Abidjan*\n----------------------------------------\n📋 *Réf Dossier :* ${orderRef}\n👤 *Client :* ${customerName}\n📞 *Téléphone :* ${customerPhone}\n📍 *Ville / Chantier :* ${customerCity}\n----------------------------------------\n🚜 *Engin souhaité :* ${buyingMachine.name}\n🏷️ *Type / Marque :* ${buyingMachine.type} - ${buyingMachine.brand} ${buyingMachine.model || ''}\n----------------------------------------\n💰 *PRIX DE VENTE :* ${priceLabel}\n📝 *Instructions :* ${orderNotes || 'Demande de proforma et visite dépôt'}\n📅 *Date :* ${new Date().toLocaleDateString('fr-FR')} à ${new Date().toLocaleTimeString('fr-FR')}\n----------------------------------------\n✅ _Merci de me confirmer la disponibilité et les conditions d'acquisition._`;
+        const waUrl = `https://api.whatsapp.com/send?phone=${WHATSAPP_PHONE}&text=${encodeURIComponent(waMsg)}`;
+
+        try {
+          window.open(waUrl, '_blank');
+        } catch (err) {
+          console.log('Popup bloqué');
+        }
+
+        setBuyingMachine(null);
+        setOrderSuccess({
+          ref: orderRef,
+          total: totalSale,
+          phone: customerPhone,
+          customerName: customerName,
+          waUrl: waUrl,
+          isRental: false,
+          isSale: true,
+          machineName: buyingMachine.name
+        });
+      } else {
+        alert(data.error || 'Erreur lors de la demande d\'achat');
+      }
+    } catch (err) {
+      alert('Erreur réseau.');
     } finally {
       setIsSubmittingOrder(false);
     }
@@ -475,15 +578,16 @@ function App() {
                   }`}></span>
               </button>
 
-              <button
-                onClick={() => navigateTo('rental')}
-                className={`text-xs font-black transition-colors uppercase tracking-wider relative group py-2 ${currentPage === 'rental' ? 'text-white' : 'text-slate-300 hover:text-white'
+              <a
+                href="engins-en-vente.html"
+                className={`text-xs font-black transition-colors uppercase tracking-wider relative group py-2 flex items-center gap-1.5 ${isSalePage || currentPage === 'sale' ? 'text-white' : 'text-slate-300 hover:text-white'
                   }`}
               >
-                <span>Location d'engins</span>
-                <span className={`absolute bottom-0 left-0 h-0.5 bg-[#81B39D] transition-all duration-300 ${currentPage === 'rental' ? 'w-full' : 'w-0 group-hover:w-full'
+                <span>Engins en vente</span>
+                <span className="bg-amber-400/20 text-amber-300 text-[9px] font-black px-2 py-0.5 rounded-full border border-amber-400/40">Vente</span>
+                <span className={`absolute bottom-0 left-0 h-0.5 bg-[#81B39D] transition-all duration-300 ${isSalePage || currentPage === 'sale' ? 'w-full' : 'w-0 group-hover:w-full'
                   }`}></span>
-              </button>
+              </a>
 
               <a
                 href="pieces.html"
@@ -567,10 +671,11 @@ function App() {
         {/* Menu déroulant Mobile : Fond vert très sombre pur */}
         {mobileNavOpen && (
           <div className="lg:hidden bg-[#011406]/98 backdrop-blur-md border-b border-[#81B39D]/30 px-6 py-5 space-y-3.5 animate-fade-up">
-            {isPiecesPage && (
+            {(isPiecesPage || isSalePage) && (
               <a href="index.html" onClick={() => setMobileNavOpen(false)} className="block w-full text-left py-2 text-xs font-black text-[#81B39D] hover:text-white uppercase tracking-wider">← Accueil</a>
             )}
             <button onClick={() => { navigateTo('services'); setMobileNavOpen(false); }} className="block w-full text-left py-2 text-xs font-black text-slate-200 hover:text-white uppercase tracking-wider">Nos services</button>
+            <a href="engins-en-vente.html" onClick={() => setMobileNavOpen(false)} className={`block w-full text-left py-2 text-xs font-black uppercase tracking-wider ${isSalePage ? 'text-[#81B39D]' : 'text-slate-200 hover:text-white'}`}>Engins en vente</a>
             <button onClick={() => { navigateTo('rental'); setMobileNavOpen(false); }} className="block w-full text-left py-2 text-xs font-black text-slate-200 hover:text-white uppercase tracking-wider">Location d'engins</button>
             <a href="pieces.html" onClick={() => setMobileNavOpen(false)} className={`block w-full text-left py-2 text-xs font-black uppercase tracking-wider ${isPiecesPage ? 'text-[#81B39D]' : 'text-slate-200 hover:text-white'}`}>Nos pièces</a>
             <button onClick={() => { navigateTo('contact'); setMobileNavOpen(false); }} className="block w-full text-left py-2 text-xs font-black text-slate-200 hover:text-white uppercase tracking-wider">Contact</button>
@@ -591,756 +696,981 @@ function App() {
       </header>
 
       {/* ==============================================================
-          CONTENU DE LA PAGE D'ACCUEIL (SI !isPiecesPage)
+          CONTENU DE LA PAGE D'ACCUEIL (SI !isPiecesPage && !isSalePage)
          ============================================================== */}
-      {!isPiecesPage && (
+      {!isPiecesPage && !isSalePage && (
         <>
-      {/* 2. HERO SECTION IMMERSIVE - FOND VERT SOMBRE PUR AVEC LE TRACTEUR EN TRANSPARENCE */}
-      <section id="accueil" className="relative pt-24 sm:pt-28 pb-16 lg:pb-24 hero-fullscreen-dark">
+          {/* 2. HERO SECTION IMMERSIVE - FOND VERT SOMBRE PUR AVEC LE TRACTEUR EN TRANSPARENCE */}
+          <section id="accueil" className="relative pt-24 sm:pt-28 pb-16 lg:pb-24 hero-fullscreen-dark">
 
-        {/* IMAGE DU TRACTEUR EN FOND TRANSPARENT (HERO TRACTOR) */}
-        <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none flex items-center justify-end">
-          <div className="w-full lg:w-3/5 h-full relative opacity-25 lg:opacity-40 transition-opacity">
-            <img
-              src="assets/images/hero_tractor.png"
-              alt="Tracteur BTP MAXI PLUS"
-              className="w-full h-full object-contain object-right lg:scale-110 animate-tractor"
-              onError={(e) => { e.target.src = 'assets/images/hero_tractor.jpg'; }}
-            />
-            {/* Dégradé de fusion pour lier harmonieusement la navbar et le fond */}
-            <div className="absolute inset-0 bg-gradient-to-r from-[#011406] via-[#011406]/70 to-transparent"></div>
-            <div className="absolute inset-0 bg-gradient-to-t from-[#011406] via-transparent to-[#011406]"></div>
-          </div>
-        </div>
+            {/* IMAGE DU TRACTEUR EN FOND TRANSPARENT (HERO TRACTOR) */}
+            <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none flex items-center justify-end">
+              <div className="w-full lg:w-3/5 h-full relative opacity-25 lg:opacity-40 transition-opacity">
+                <img
+                  src="assets/images/hero_tractor.png"
+                  alt="Tracteur BTP MAXI PLUS"
+                  className="w-full h-full object-contain object-right lg:scale-110 animate-tractor"
+                  onError={(e) => { e.target.src = 'assets/images/hero_tractor.jpg'; }}
+                />
+                {/* Dégradé de fusion pour lier harmonieusement la navbar et le fond */}
+                <div className="absolute inset-0 bg-gradient-to-r from-[#011406] via-[#011406]/70 to-transparent"></div>
+                <div className="absolute inset-0 bg-gradient-to-t from-[#011406] via-transparent to-[#011406]"></div>
+              </div>
+            </div>
 
-        {/* Cercles de lueur d'ambiance animés & Grille technique subtile */}
-        <div className="absolute top-0 right-1/4 w-96 h-96 bg-[#81B39D]/15 rounded-full blur-3xl pointer-events-none animate-pulse-glow"></div>
-        <div className="absolute bottom-10 left-10 w-80 h-80 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none animate-pulse-glow" style={{ animationDelay: '2s' }}></div>
+            {/* Cercles de lueur d'ambiance animés & Grille technique subtile */}
+            <div className="absolute top-0 right-1/4 w-96 h-96 bg-[#81B39D]/15 rounded-full blur-3xl pointer-events-none animate-pulse-glow"></div>
+            <div className="absolute bottom-10 left-10 w-80 h-80 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none animate-pulse-glow" style={{ animationDelay: '2s' }}></div>
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 text-white">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 text-white">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
 
-            {/* Colonne gauche : Typographie équilibrée, concise et très professionnelle */}
-            <div className="lg:col-span-7 flex flex-col items-start space-y-5">
+                {/* Colonne gauche : Typographie équilibrée, concise et très professionnelle */}
+                <div className="lg:col-span-7 flex flex-col items-start space-y-5">
 
-              {/*  <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-md text-[11px] font-black text-[#81B39D] tracking-wider uppercase border border-[#81B39D]/30 shadow-lg">
+                  {/*  <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-md text-[11px] font-black text-[#81B39D] tracking-wider uppercase border border-[#81B39D]/30 shadow-lg">
                 <span className="w-2 h-2 rounded-full bg-[#81B39D] animate-ping"></span>
                 <span>IMPORTATION PIÈCES CHINOISES • LOCATION BTP CÔTE D'IVOIRE</span>
               </div> */}
 
-              {/* Titre calibré pour ne pas occuper toute la session */}
-              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight leading-[1.12] font-display">
-                La disponibilité de vos engins est notre{' '}
-                <span className="text-[#81B39D] inline-block relative underline decoration-[#81B39D]/40 decoration-wavy underline-offset-6">
-                  priorité absolue
-                </span>
-              </h1>
+                  {/* Titre calibré pour ne pas occuper toute la session */}
+                  <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight leading-[1.12] font-display">
+                    La disponibilité de vos engins est notre{' '}
+                    <span className="text-[#81B39D] inline-block relative underline decoration-[#81B39D]/40 decoration-wavy underline-offset-6">
+                      priorité absolue
+                    </span>
+                  </h1>
 
-              {/*  className="text-slate-300 text-sm sm:text-base max-w-xl font-normal leading-relaxed">
+                  {/*  className="text-slate-300 text-sm sm:text-base max-w-xl font-normal leading-relaxed">
                 Réduisez drastiquement les temps d'arrêt de vos chantiers. <strong>MAXI PLUS SARL</strong> distribue en stock physique à Abidjan les pièces certifiées d'origine (SDLG, XCMG, LiuGong, SANY, Cat) et met en location immédiate des engins lourds et tracteurs avec chauffeurs certifiés.
               </p>*/}
 
-              {/* Boutons d'action clairs et directs */}
-              <div className="flex flex-wrap items-center gap-3.5 pt-2 w-full sm:w-auto">
-                <a
-                  href="pieces.html"
-                  className="px-6 py-3.5 rounded-xl btn-primary-mint text-xs sm:text-sm font-black shadow-xl flex items-center justify-center gap-2.5 group w-full sm:w-auto"
-                >
-                  <svg className="w-4 h-4 text-[#011406]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
-                  </svg>
-                  <span>Nos Pièces en Stock</span>
-                  <svg className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                  </svg>
-                </a>
-                <button
-                  onClick={() => navigateTo('rental')}
-                  className="px-6 py-3.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-black border border-white/20 backdrop-blur-md transition-all flex items-center justify-center gap-2 w-full sm:w-auto hover:border-[#81B39D]"
-                >
-                  <svg className="w-4 h-4 text-[#81B39D]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
-                  </svg>
-                  <span>Louer un Engin</span>
-                </button>
+                  {/* Boutons d'action clairs et directs */}
+                  <div className="flex flex-wrap items-center gap-3.5 pt-2 w-full sm:w-auto">
+                    <a
+                      href="pieces.html"
+                      className="px-6 py-3.5 rounded-xl btn-primary-mint text-xs sm:text-sm font-black shadow-xl flex items-center justify-center gap-2.5 group w-full sm:w-auto"
+                    >
+                      <svg className="w-4 h-4 text-[#011406]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+                      </svg>
+                      <span>Nos Pièces en Stock</span>
+                      <svg className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                      </svg>
+                    </a>
+                    <button
+                      onClick={() => navigateTo('rental')}
+                      className="px-6 py-3.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-black border border-white/20 backdrop-blur-md transition-all flex items-center justify-center gap-2 w-full sm:w-auto hover:border-[#81B39D]"
+                    >
+                      <svg className="w-4 h-4 text-[#81B39D]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                      </svg>
+                      <span>Louer un Engin</span>
+                    </button>
+                  </div>
+
+                  {/* Vignette Interactive Vidéo & Visite du Dépôt */}
+                  <div
+                    onClick={() => setVideoModalOpen(true)}
+                    className="flex items-center gap-3.5 bg-black/40 border border-white/15 rounded-xl p-2.5 pr-5 backdrop-blur-md cursor-pointer hover:bg-black/60 hover:border-[#81B39D]/50 transition-all group shadow-lg"
+                  >
+                    <div className="relative w-16 h-11 rounded-lg overflow-hidden bg-slate-800 flex-shrink-0 shadow-md">
+                      <img src={siteData.heroThumb} alt="Terrain" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" />
+                      <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
+                        <div className="w-6 h-6 rounded-full bg-[#81B39D] flex items-center justify-center text-[#011406] shadow-md group-hover:scale-110 transition-transform">
+                          <svg className="w-3 h-3 fill-current ml-0.5" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
+                        </div>
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-xs font-black text-white flex items-center gap-2">
+                        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                        <span>Parc d'engins en opération</span>
+                      </div>
+                      <div className="text-[10px] text-slate-300">Dépôt Angré Djorobité, Abidjan</div>
+                    </div>
+                  </div>
+
+                </div>
+
+                {/* Colonne droite : Visuel Engin en vedette avec Badges discrets et élégants */}
+                <div className="lg:col-span-5 relative flex items-center justify-center mt-6 lg:mt-0">
+
+                  <div className="relative w-full max-w-md aspect-square flex items-center justify-center">
+
+                    {/* Image du tracteur / engin avec animation dynamique */}
+                    <div className="w-full h-full animate-tractor flex items-center justify-center">
+                      <img
+                        src="assets/images/hero_tractor.png"
+                        alt="Tracteur MAXI PLUS"
+                        className="w-full h-full object-contain filter drop-shadow-[0_20px_30px_rgba(0,0,0,0.8)]"
+                        onError={(e) => { e.target.src = siteData.heroImage; }}
+                      />
+                    </div>
+
+                    {/* Badge Flottant 1 : Pièces en stock */}
+                    <div className="absolute -top-2 -right-1 sm:right-0 glass-badge text-slate-800 p-2.5 sm:p-3.5 rounded-xl flex items-center gap-2.5 shadow-xl animate-float-reverse">
+                      <div className="w-9 h-9 rounded-lg bg-[#011406] flex items-center justify-center text-[#81B39D] font-black border border-[#81B39D]/30">
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7" />
+                        </svg>
+                      </div>
+                      <div>
+                        <div className="text-[11px] font-black text-[#011406] uppercase">+500 PIÈCES EN STOCK</div>
+                        <div className="text-[10px] text-slate-600 font-semibold">Disponibilité immédiate</div>
+                      </div>
+                    </div>
+
+                    {/* Badge Flottant 2 : Devis en FCFA */}
+                    <div className="absolute -bottom-2 -left-1 sm:left-2 glass-badge text-slate-800 p-2.5 sm:p-3.5 rounded-xl flex items-center gap-2.5 shadow-xl animate-float-slow">
+                      <div className="w-9 h-9 rounded-lg bg-[#011406] flex items-center justify-center text-[#81B39D] font-black border border-[#81B39D]/30">
+                        <span className="text-[10px] font-black">FCFA</span>
+                      </div>
+                      <div>
+                        <div className="text-[11px] font-black text-[#011406]">TARIFS DIRECTS DISTRIBUTEUR</div>
+                        <div className="text-[10px] text-slate-600 font-semibold">Facturation transparente en FCFA</div>
+                      </div>
+                    </div>
+
+                  </div>
+
+                </div>
+
               </div>
 
-              {/* Vignette Interactive Vidéo & Visite du Dépôt */}
-              <div
-                onClick={() => setVideoModalOpen(true)}
-                className="flex items-center gap-3.5 bg-black/40 border border-white/15 rounded-xl p-2.5 pr-5 backdrop-blur-md cursor-pointer hover:bg-black/60 hover:border-[#81B39D]/50 transition-all group shadow-lg"
+              {/* BANDEAU DE STATS CHIFFRÉES RAPIDES */}
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6 pt-10 mt-10 border-t border-white/10 text-center relative z-10">
+                <div className="p-3 rounded-xl bg-white/5 backdrop-blur-sm border border-white/5">
+                  <div className="text-2xl sm:text-3xl font-black text-[#81B39D] font-display">+500</div>
+                  <div className="text-[11px] text-slate-300 font-semibold mt-0.5">Références de pièces en stock</div>
+                </div>
+                <div className="p-3 rounded-xl bg-white/5 backdrop-blur-sm border border-white/5">
+                  <div className="text-2xl sm:text-3xl font-black text-white font-display">2h à 4h</div>
+                  <div className="text-[11px] text-slate-300 font-semibold mt-0.5">Délai moyen de livraison à Abidjan</div>
+                </div>
+                <div className="p-3 rounded-xl bg-white/5 backdrop-blur-sm border border-white/5">
+                  <div className="text-2xl sm:text-3xl font-black text-[#81B39D] font-display">100%</div>
+                  <div className="text-[11px] text-slate-300 font-semibold mt-0.5">Pièces testées & certifiées</div>
+                </div>
+                <div className="p-3 rounded-xl bg-white/5 backdrop-blur-sm border border-white/5">
+                  <div className="text-2xl sm:text-3xl font-black text-white font-display">24/7</div>
+                  <div className="text-[11px] text-slate-300 font-semibold mt-0.5">Assistance dépannage sur chantier</div>
+                </div>
+              </div>
+
+            </div>
+          </section>
+
+          {/* BANDEAU DÉFILANT CONTINU DES GRANDES MARQUES BTP (MARQUEE TICKER) */}
+          <div className="w-full bg-[#011406] border-y border-[#81B39D]/20 py-4 relative z-10 overflow-hidden">
+            <div className="max-w-7xl mx-auto px-4 mb-2 flex items-center justify-between">
+              <span className="text-[10px] font-black tracking-widest uppercase text-[#81B39D] flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                <span>MARQUES & CONSTRUCTEURS COUVERTS EN CÔTE D'IVOIRE</span>
+              </span>
+              <span className="text-[10px] text-slate-400 font-semibold hidden sm:inline">Pièces certifiées & compatibles 100% origine</span>
+            </div>
+
+            <div className="marquee-container py-1">
+              <div className="marquee-track">
+                {marqueeBrands.map((brand, bIdx) => (
+                  <a
+                    key={`${brand.id || 'b'}-${bIdx}`}
+                    href={`pieces.html?search=${encodeURIComponent(brand.name)}`}
+                    className="flex items-center gap-2.5 px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-white whitespace-nowrap hover:bg-white/10 hover:border-[#81B39D]/40 transition-all flex-shrink-0"
+                  >
+                    {brand.image ? (
+                      <img src={brand.image} alt={brand.name} className="w-6 h-6 object-contain rounded bg-white/90 p-0.5 flex-shrink-0" />
+                    ) : (
+                      <span className="text-base">{brand.icon || '⚙️'}</span>
+                    )}
+                    <div>
+                      <div className="text-xs font-black text-white tracking-wide">{brand.name}</div>
+                      <div className="text-[9px] text-[#81B39D] font-medium">{brand.description || brand.desc}</div>
+                    </div>
+                  </a>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* ESTIMATEUR EXPRESS & SIMULATEUR DEVIS EN DIRECT */}
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-10 mb-6 relative z-20">
+            <div className="bg-white rounded-3xl p-5 sm:p-7 border border-slate-200/90 shadow-xl relative overflow-hidden">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-[#03300D] text-[#81B39D] flex items-center justify-center font-black">
+                    ⚡
+                  </div>
+                  <div>
+                    <h3 className="text-base sm:text-lg font-black text-[#03300D] font-display">
+                      Simulateur Express de Devis & Tarifs en Direct
+                    </h3>
+                    <p className="text-slate-500 text-xs">
+                      Calculez immédiatement le coût d'une location ou d'une pièce en Francs CFA et transmettez sur WhatsApp (+225 07 09 36 50 23).
+                    </p>
+                  </div>
+                </div>
+
+                {/* Sélecteur de mode */}
+                <div className="flex rounded-xl bg-slate-100 p-1 border border-slate-200/60 self-start md:self-auto">
+                  <button
+                    onClick={() => setSimType('rental')}
+                    className={`px-4 py-1.5 rounded-lg text-xs font-black transition-all ${simType === 'rental' ? 'bg-[#03300D] text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                  >
+                    🚜 Location d'Engin
+                  </button>
+                  <button
+                    onClick={() => setSimType('parts')}
+                    className={`px-4 py-1.5 rounded-lg text-xs font-black transition-all ${simType === 'parts' ? 'bg-[#03300D] text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                  >
+                    ⚙️ Pièces de Rechange
+                  </button>
+                </div>
+              </div>
+
+              {/* Contenu Simulateur Location */}
+              {simType === 'rental' && (() => {
+                const selectedMach = machines.find(m => m.id === parseInt(simMachineId)) || machines[0] || {};
+                const unitRate = simDurationUnit === 'days' ? (selectedMach.price_day || 0) : (selectedMach.price_month || 0);
+                const estTotal = unitRate * (parseInt(simDuration) || 1);
+                const waSimMsg = `Bonjour MAXI PLUS SARL, je souhaite demander la disponibilité pour la location de : ${selectedMach.name || 'Engin BTP'} pour une durée de ${simDuration} ${simDurationUnit === 'days' ? 'Jour(s)' : 'Mois'}. Estimation : ${formatFCFA(estTotal)}. Chantier en Côte d'Ivoire.`;
+
+                return (
+                  <div className="pt-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Choisir l'Engin :</label>
+                      <select
+                        value={simMachineId}
+                        onChange={(e) => setSimMachineId(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-[#03300D] bg-slate-50 outline-none"
+                      >
+                        {machines.map(m => (
+                          <option key={m.id} value={m.id}>{m.name} ({m.brand})</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-600 mb-1">Durée :</label>
+                        <input
+                          type="number"
+                          min="1"
+                          value={simDuration}
+                          onChange={(e) => setSimDuration(e.target.value)}
+                          className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-600 mb-1">Période :</label>
+                        <select
+                          value={simDurationUnit}
+                          onChange={(e) => setSimDurationUnit(e.target.value)}
+                          className="w-full px-2.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold bg-white outline-none"
+                        >
+                          <option value="days">Jour(s)</option>
+                          <option value="months">Mois</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="bg-emerald-50 p-3 rounded-xl border border-emerald-200">
+                      <div className="text-[10px] font-bold text-emerald-800 uppercase">Tarif Estimé ({simDuration} {simDurationUnit === 'days' ? 'j' : 'mois'})</div>
+                      <div className="text-lg font-black text-emerald-950 font-mono mt-0.5">{formatFCFA(estTotal)}</div>
+                    </div>
+
+                    <div>
+                      <a
+                        href={`https://api.whatsapp.com/send?phone=${WHATSAPP_PHONE}&text=${encodeURIComponent(waSimMsg)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center justify-center gap-2 shadow-md transition-all active:scale-95"
+                      >
+                        <svg className="w-4 h-4 fill-current flex-shrink-0" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z" /></svg>
+                        <span>Transmettre sur WhatsApp</span>
+                      </a>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Contenu Simulateur Pièces */}
+              {simType === 'parts' && (
+                <div className="pt-5 grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Catégorie de Pièce :</label>
+                    <select
+                      value={selectedCategory}
+                      onChange={(e) => setSelectedCategory(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-[#03300D] bg-slate-50 outline-none"
+                    >
+                      <option value="all">Toutes les catégories ({products.length} références)</option>
+                      {categories.map(c => (
+                        <option key={c.id} value={c.id.toString()}>{c.name}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Recherche par Mot-clé / Réf :</label>
+                    <input
+                      type="text"
+                      placeholder="Ex: SDLG, filtre huile, godet..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <button
+                      onClick={() => {
+                        const q = new URLSearchParams();
+                        if (selectedCategory && selectedCategory !== 'all') q.set('category', selectedCategory);
+                        if (searchQuery.trim()) q.set('search', searchQuery.trim());
+                        const qs = q.toString();
+                        window.location.href = qs ? `pieces.html?${qs}` : 'pieces.html';
+                      }}
+                      className="w-full py-3 px-4 rounded-xl btn-primary-mint text-xs font-black flex items-center justify-center gap-2 shadow-md transition-all active:scale-95"
+                    >
+                      <span>Explorer les pièces disponibles</span>
+                      <span>→</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+            </div>
+          </div>
+
+          {/* 3. NOS DOMAINES D'EXPERTISE (SERVICES WE PROVIDE - DÉTAILLÉ & COMPLET) */}
+          <section id="services" className={`py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto transition-all ${currentPage === 'services' ? 'ring-2 ring-[#81B39D] rounded-3xl p-6 bg-white shadow-xl my-6' : ''
+            }`}>
+            {currentPage === 'services' && (
+              <div className="mb-6 flex items-center justify-between bg-emerald-50 border border-emerald-200 px-4 py-2.5 rounded-2xl">
+                <span className="text-xs font-black text-emerald-900 uppercase tracking-wider">Page dédiée : Nos Services</span>
+                <button onClick={() => navigateTo('home')} className="text-xs text-emerald-700 font-bold hover:underline">← Retour à l'accueil</button>
+              </div>
+            )}
+            <div className="text-center max-w-3xl mx-auto mb-16 space-y-3">
+              <span className="text-xs font-black uppercase tracking-widest text-[#03300D] bg-[#81B39D]/25 px-4 py-1.5 rounded-full inline-block border border-[#81B39D]/30">
+                EXPERTISE CHANTIER & LOGISTIQUE BTP
+              </span>
+              <h2 className="text-3xl sm:text-5xl font-extrabold text-[#03300D] tracking-tight font-display">
+                NOS SERVICES & DOMAINES D'EXPERTISE
+              </h2>
+              <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
+                MAXI PLUS SARL vous accompagne de bout en bout pour garantir la productivité continue de vos chantiers en Côte d'Ivoire. Découvrez nos solutions complètes ci-dessous.
+              </p>
+            </div>
+
+            {/* Grille de 4 Services Détaillés & Professionnels */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+
+              {/* Service 1 : Importation & Vente de Pièces */}
+              <div className="service-card-dark p-6 sm:p-7 flex flex-col justify-between shadow-2xl relative overflow-hidden group">
+                <div>
+                  <div className="w-12 h-12 rounded-2xl bg-white/10 text-[#81B39D] flex items-center justify-center font-black mb-5 border border-white/10 group-hover:scale-110 transition-transform">
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 mb-3">
+                    <span className="text-[10px] font-bold bg-[#81B39D]/20 text-[#81B39D] px-2.5 py-0.5 rounded-full">Chine & Europe</span>
+                    <span className="text-[10px] font-bold bg-[#81B39D]/20 text-[#81B39D] px-2.5 py-0.5 rounded-full">Stock Local</span>
+                  </div>
+                  <h3 className="text-xl font-black text-white font-display mb-2.5">
+                    Vente & Importation de Pièces
+                  </h3>
+                  <p className="text-slate-300 text-xs leading-relaxed mb-4">
+                    Approvisionnement direct auprès des usines mères chinoises (SDLG, XCMG, LiuGong, Shantui) et européennes. Pièces d'usure, filtres Donaldson/Fleetguard, dents de godet et composants certifiés avec garantie de conformité.
+                  </p>
+                  <ul className="text-[11px] text-slate-300 space-y-1.5 border-t border-white/10 pt-3">
+                    <li className="flex items-center gap-1.5">✓ Dents de godet & lames d'usure</li>
+                    <li className="flex items-center gap-1.5">✓ Filtration gasoil, huile, air</li>
+                    <li className="flex items-center gap-1.5">✓ Pompes & distributeurs hydrauliques</li>
+                  </ul>
+                </div>
+
+                <div className="pt-6 mt-4 border-t border-white/10 flex items-center justify-between">
+                  <a href="pieces.html" className="px-4 py-2 rounded-xl btn-primary-mint text-xs font-black inline-flex items-center gap-1.5">
+                    <span>Voir les Pièces</span>
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
+                  </a>
+                  <div className="w-12 h-12 rounded-xl overflow-hidden bg-white/10 p-1 flex-shrink-0">
+                    <img src={siteData.servicePartsImage} alt="Pièces" className="w-full h-full object-contain" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Service 2 : Location de Matériel Lourd */}
+              <div className="service-card-light p-6 sm:p-7 flex flex-col justify-between shadow-xl relative overflow-hidden group">
+                <div>
+                  <div className="w-12 h-12 rounded-2xl bg-[#03300D] text-[#81B39D] flex items-center justify-center font-black mb-5 shadow-sm group-hover:scale-110 transition-transform">
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 mb-3">
+                    <span className="text-[10px] font-bold bg-[#03300D]/10 text-[#03300D] px-2.5 py-0.5 rounded-full">Jour / Mois</span>
+                    <span className="text-[10px] font-bold bg-[#03300D]/10 text-[#03300D] px-2.5 py-0.5 rounded-full">+ Chauffeur</span>
+                  </div>
+                  <h3 className="text-xl font-black text-[#03300D] font-display mb-2.5">
+                    Vente et Location d'Engins & Poids Lourds
+                  </h3>
+                  <p className="text-slate-600 text-xs leading-relaxed mb-4">
+                    Parc moderne de pelles hydrauliques (21T - 36T), chargeuses sur pneus, bulldozers et camions bennes 20m³. Disponibilité immédiate avec chauffeurs expérimentés et suivi télématique.
+                  </p>
+                  <ul className="text-[11px] text-slate-600 space-y-1.5 border-t border-slate-200 pt-3">
+                    <li className="flex items-center gap-1.5">✓ Pelles chenillées SDLG & Cat</li>
+                    <li className="flex items-center gap-1.5">✓ Chargeuses frontales & bulldozers</li>
+                    <li className="flex items-center gap-1.5">✓ Camions bennes terrassement</li>
+                  </ul>
+                </div>
+
+                <div className="pt-6 mt-4 border-t border-slate-200 flex items-center justify-between">
+                  <a href="#engins-location" className="px-4 py-2 rounded-xl btn-primary-dark text-xs font-black inline-flex items-center gap-1.5">
+                    <span>Louer un Engin</span>
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
+                  </a>
+                  <div className="w-12 h-12 rounded-xl overflow-hidden bg-[#81B39D]/20 p-1 flex-shrink-0">
+                    <img src={siteData.serviceRentalImage} alt="Location" className="w-full h-full object-contain" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Service 3 : Maintenance & Atelier Mobile */}
+              <div className="bg-white border border-slate-200 rounded-[28px] p-6 sm:p-7 flex flex-col justify-between shadow-xl hover:border-[#81B39D] transition-all group">
+                <div>
+                  <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-700 flex items-center justify-center font-black mb-5 border border-amber-200 group-hover:scale-110 transition-transform">
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 mb-3">
+                    <span className="text-[10px] font-bold bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-full">Sur Chantier</span>
+                    <span className="text-[10px] font-bold bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-full">24h/7j</span>
+                  </div>
+                  <h3 className="text-xl font-black text-[#03300D] font-display mb-2.5">
+                    Maintenance & Atelier Mobile
+                  </h3>
+                  <p className="text-slate-600 text-xs leading-relaxed mb-4">
+                    Véhicules d'intervention équipés de sertisseuses de flexibles hydrauliques mobiles, valises de diagnostic électronique multimarques et mécaniciens chevronnés pour dépanner vos engins directement sur site.
+                  </p>
+                  <ul className="text-[11px] text-slate-600 space-y-1.5 border-t border-slate-100 pt-3">
+                    <li className="flex items-center gap-1.5">✓ Sertissage de flexibles sur chantier</li>
+                    <li className="flex items-center gap-1.5">✓ Remplacement de joints de vérins</li>
+                    <li className="flex items-center gap-1.5">✓ Révision moteurs Weichai / Cummins</li>
+                  </ul>
+                </div>
+
+                <div className="pt-6 mt-4 border-t border-slate-100 flex items-center justify-between">
+                  <a
+                    href={`https://wa.me/2250709365023?text=${encodeURIComponent('Bonjour MAXI PLUS, j\'ai une urgence mécanique sur chantier.')}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black inline-flex items-center gap-1.5 shadow-sm"
+                  >
+                    <span>Dépannage 24/7</span>
+                  </a>
+                  <span className="text-[11px] font-bold text-slate-400">Intervention 2h</span>
+                </div>
+              </div>
+
+              {/* Service 4 : Sourcing Express & Devis Personnalisé */}
+              <div className="bg-white border border-slate-200 rounded-[28px] p-6 sm:p-7 flex flex-col justify-between shadow-xl hover:border-[#81B39D] transition-all group">
+                <div>
+                  <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-800 flex items-center justify-center font-black mb-5 border border-emerald-200 group-hover:scale-110 transition-transform">
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 mb-3">
+                    <span className="text-[10px] font-bold bg-emerald-100 text-emerald-900 px-2.5 py-0.5 rounded-full">Devis sous 15 min</span>
+                    <span className="text-[10px] font-bold bg-emerald-100 text-emerald-900 px-2.5 py-0.5 rounded-full">Facture Proforma</span>
+                  </div>
+                  <h3 className="text-xl font-black text-[#03300D] font-display mb-2.5">
+                    Sourcing Express de Pièces Rares
+                  </h3>
+                  <p className="text-slate-600 text-xs leading-relaxed mb-4">
+                    Une pièce introuvable sur le marché ivoirien ? Notre bureau de liaison en Chine localise la référence exacte en usine avec expédition aérienne express en 72h-96h à l'aéroport d'Abidjan (FHB).
+                  </p>
+                  <ul className="text-[11px] text-slate-600 space-y-1.5 border-t border-slate-100 pt-3">
+                    <li className="flex items-center gap-1.5">✓ Identification par numéro de châssis</li>
+                    <li className="flex items-center gap-1.5">✓ Expédition par fret aérien express</li>
+                    <li className="flex items-center gap-1.5">✓ Dédouanement et livraison chantier</li>
+                  </ul>
+                </div>
+
+                <div className="pt-6 mt-4 border-t border-slate-100 flex items-center justify-between">
+                  <a
+                    href="#contact"
+                    className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#03300D] text-xs font-black inline-flex items-center gap-1.5"
+                  >
+                    <span>Demander un Devis</span>
+                  </a>
+                  <span className="text-[11px] font-mono font-bold text-emerald-700">Abidjan & Intérieur</span>
+                </div>
+              </div>
+
+            </div>
+
+            {/* Bannière de réassurance des marques prises en charge */}
+            <div className="mt-12 p-6 rounded-3xl bg-slate-100/80 border border-slate-200 flex flex-col md:flex-row items-center justify-between gap-6">
+              <div className="flex items-center gap-4">
+                <div className="w-12 h-12 rounded-2xl bg-[#03300D] text-[#81B39D] flex items-center justify-center font-black flex-shrink-0">
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" /></svg>
+                </div>
+                <div>
+                  <div className="text-sm font-black text-[#03300D]">Pièces 100% Compatibles & Certifiées Origine</div>
+                  <div className="text-xs text-slate-500">Prise en charge officielle : SDLG, XCMG, LIUGONG, SHANTUI, SANY, CATERPILLAR, KOMATSU, WEICHAI.</div>
+                </div>
+              </div>
+              <a
+                href={`https://wa.me/2250709365023?text=${encodeURIComponent('Bonjour MAXI PLUS, j\'aimerais vérifier la compatibilité d\'une pièce.')}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-6 py-3 rounded-2xl btn-primary-mint text-xs font-black whitespace-nowrap shadow-md"
               >
-                <div className="relative w-16 h-11 rounded-lg overflow-hidden bg-slate-800 flex-shrink-0 shadow-md">
-                  <img src={siteData.heroThumb} alt="Terrain" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" />
-                  <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
-                    <div className="w-6 h-6 rounded-full bg-[#81B39D] flex items-center justify-center text-[#011406] shadow-md group-hover:scale-110 transition-transform">
-                      <svg className="w-3 h-3 fill-current ml-0.5" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
+                Vérifier une référence par photo
+              </a>
+            </div>
+          </section>
+
+          {/* 4. SECTION LOCATION ENGINS, TRACTEURS & POIDS LOURDS */}
+          <section id="engins-location" className={`py-16 bg-slate-100/80 border-y border-slate-200 px-4 sm:px-6 lg:px-8 transition-all ${currentPage === 'rental' ? 'ring-2 ring-[#81B39D] rounded-3xl p-6 bg-white shadow-xl my-6' : ''
+            }`}>
+            <div className="max-w-7xl mx-auto">
+              {currentPage === 'rental' && (
+                <div className="mb-6 flex items-center justify-between bg-emerald-50 border border-emerald-200 px-4 py-2.5 rounded-2xl">
+                  <span className="text-xs font-black text-emerald-900 uppercase tracking-wider">Page dédiée : Location d'Engins & Poids Lourds</span>
+                  <button onClick={() => navigateTo('home')} className="text-xs text-emerald-700 font-bold hover:underline">← Retour à l'accueil</button>
+                </div>
+              )}
+
+              <div className="flex flex-col md:flex-row md:items-end justify-between mb-10 gap-4">
+                <div>
+                  <span className="text-xs font-extrabold uppercase tracking-widest text-[#03300D] bg-[#81B39D]/25 px-4 py-1.5 rounded-full inline-block">
+                    PARC ENGINS EN LOCATION & EN VENTE
+                  </span>
+                  <h2 className="text-3xl sm:text-4xl font-extrabold text-[#03300D] tracking-tight mt-2 font-display">
+                    Tracteurs, Pelles & Poids Lourds
+                  </h2>
+                  <p className="text-slate-600 text-sm mt-1 max-w-xl">
+                    Location flexible à la journée ou au mois. Statuts de disponibilité vérifiés en direct.
+                  </p>
+                </div>
+
+                {/* Filtres par type */}
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    { label: 'Tous les engins', val: 'all' },
+                    { label: 'Pelles Mécaniques', val: 'Pelle' },
+                    { label: 'Chargeuses', val: 'Chargeuse' },
+                    { label: 'Bulldozers', val: 'Bulldozer' },
+                    { label: 'Poids Lourds & Tracteurs', val: 'Poids Lourd' },
+                    { label: 'Chariots', val: 'Manutention' }
+                  ].map(f => (
+                    <button
+                      key={f.val}
+                      onClick={() => setSelectedMachineType(f.val)}
+                      className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${selectedMachineType === f.val
+                        ? 'bg-[#03300D] text-white shadow-md'
+                        : 'bg-white text-slate-700 hover:bg-slate-200 border border-slate-200'
+                        }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Grille des Engins - 2 Colonnes par ligne sur Mobile (grid-cols-2) */}
+              <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6 lg:gap-8">
+                {filteredMachines.map(mach => {
+                  const isDispo = mach.status === 'Disponible';
+                  const isLoue = mach.status === 'En location';
+                  const isMaint = mach.status === 'En maintenance';
+
+                  return (
+                    <div
+                      key={mach.id}
+                      className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200 shadow-sm hover:shadow-2xl transition-all duration-300 flex flex-col overflow-hidden group mobile-card-tight"
+                    >
+                      <div className="relative aspect-[4/3] bg-gradient-to-br from-[#0a2e16] to-[#03300D] overflow-hidden p-2 sm:p-6 flex items-center justify-center product-img-box">
+                        <img
+                          src={mach.image}
+                          alt={mach.name}
+                          className="w-full h-full object-contain transition-transform duration-500 group-hover:scale-105"
+                          onError={(e) => { e.target.src = 'assets/images/machine_excavator.svg'; }}
+                        />
+
+                        {/* Badge Statut */}
+                        <div className="absolute top-2 right-2 sm:top-4 sm:right-4">
+                          {isDispo && (
+                            <span className="inline-flex items-center gap-1 sm:gap-1.5 px-2 py-0.5 sm:px-3 sm:py-1 rounded-full badge-disponible text-[10px] sm:text-xs font-black shadow-sm">
+                              <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-emerald-600 animate-pulse"></span>
+                              <span className="hidden xs:inline">Disponible</span>
+                              <span className="xs:hidden">Dispo</span>
+                            </span>
+                          )}
+                          {isLoue && (
+                            <span className="inline-flex items-center gap-1 sm:gap-1.5 px-2 py-0.5 sm:px-3 sm:py-1 rounded-full badge-location text-[10px] sm:text-xs font-black shadow-sm">
+                              <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-amber-600"></span>
+                              <span>Loué</span>
+                            </span>
+                          )}
+                          {isMaint && (
+                            <span className="inline-flex items-center gap-1 sm:gap-1.5 px-2 py-0.5 sm:px-3 sm:py-1 rounded-full badge-maintenance text-[10px] sm:text-xs font-black shadow-sm">
+                              <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-slate-500"></span>
+                              <span>Maintenance</span>
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="absolute bottom-1.5 left-2 sm:bottom-3 sm:left-4 bg-black/60 backdrop-blur-md px-2 py-0.5 sm:px-3 sm:py-1 rounded text-white text-[9px] sm:text-[11px] font-bold">
+                          {mach.brand}
+                        </div>
+                      </div>
+
+                      <div className="p-3 sm:p-6 flex-1 flex flex-col justify-between space-y-2 sm:space-y-4">
+                        <div>
+                          <div className="text-[10px] sm:text-xs font-extrabold text-[#81B39D] uppercase tracking-wider">{mach.type}</div>
+                          <h3 className="text-xs sm:text-xl font-extrabold text-[#03300D] font-display mt-0.5 sm:mt-1 line-clamp-1">{mach.name}</h3>
+                          <p className="text-slate-500 text-[10px] sm:text-xs mt-1 sm:mt-2 line-clamp-2 leading-relaxed hidden sm:block">
+                            {mach.specs}
+                          </p>
+                        </div>
+
+                        <div className="bg-slate-50 rounded-xl sm:rounded-2xl p-2 sm:p-4 border border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-0">
+                          <div>
+                            <div className="text-[9px] sm:text-[11px] text-slate-500 font-semibold uppercase">Tarif Jour</div>
+                            <div className="text-xs sm:text-lg font-black text-[#03300D]">{formatFCFA(mach.price_day)}</div>
+                          </div>
+                          <div className="sm:text-right sm:border-l sm:border-slate-200 sm:pl-4">
+                            <div className="text-[9px] sm:text-[11px] text-slate-500 font-semibold uppercase">Tarif Mois</div>
+                            <div className="text-[11px] sm:text-sm font-bold text-slate-700">{formatFCFA(mach.price_month)}</div>
+                          </div>
+                        </div>
+
+                        <button
+                          onClick={() => setBookingMachine(mach)}
+                          disabled={!isDispo}
+                          className={`w-full py-2.5 sm:py-3.5 rounded-xl font-black text-[11px] sm:text-xs flex items-center justify-center gap-1.5 sm:gap-2 transition-all ${isDispo
+                            ? 'btn-primary-dark shadow-md'
+                            : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                            }`}
+                        >
+                          <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                          </svg>
+                          <span>{isDispo ? 'Réserver' : 'Indisponible'}</span>
+                        </button>
+
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+            </div>
+          </section>
+
+          {/* 6. SECTION CONTACT & DEVIS (ANCRE #contact) */}
+          <section id="contact" className={`py-20 px-4 sm:px-6 lg:px-8 bg-gradient-to-b from-white to-slate-100 transition-all ${currentPage === 'contact' ? 'ring-2 ring-[#81B39D] rounded-3xl p-6 bg-white shadow-xl my-6' : ''
+            }`}>
+            {currentPage === 'contact' && (
+              <div className="max-w-7xl mx-auto mb-6 flex items-center justify-between bg-emerald-50 border border-emerald-200 px-4 py-2.5 rounded-2xl">
+                <span className="text-xs font-black text-emerald-900 uppercase tracking-wider">Page dédiée : Contact & Demande de Devis</span>
+                <button onClick={() => navigateTo('home')} className="text-xs text-emerald-700 font-bold hover:underline">← Retour à l'accueil</button>
+              </div>
+            )}
+            <div className="max-w-7xl mx-auto rounded-[40px] bg-gradient-to-br from-[#011406] via-[#03300D] to-[#011406] text-white p-8 sm:p-14 lg:p-16 relative overflow-hidden shadow-2xl border border-[#81B39D]/20">
+
+              <div className="absolute top-0 right-0 w-80 h-80 bg-[#81B39D]/15 rounded-full blur-3xl pointer-events-none"></div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center relative z-10">
+
+                <div className="lg:col-span-7 space-y-6">
+                  <span className="text-xs font-black uppercase tracking-widest text-[#81B39D] bg-white/10 px-4 py-1.5 rounded-full inline-block border border-white/10">
+                    SERVICE CLIENT IMMÉDIAT • CÔTE D'IVOIRE
+                  </span>
+                  <h2 className="text-3xl sm:text-5xl font-black font-display tracking-tight leading-tight">
+                    BESOIN D'UNE PIÈCE OU D'UN ENGIN EN URGENCE ?
+                  </h2>
+                  <p className="text-slate-200 text-base leading-relaxed">
+                    Prenez simplement une photo de la pièce défaillante ou de la plaque constructeur de votre machine et contactez notre équipe technique directement. Nous vous transmettons votre devis chiffré en FCFA sous 15 minutes.
+                  </p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                    <div className="bg-white/10 backdrop-blur-md p-4 rounded-2xl border border-white/15">
+                      <div className="text-[#81B39D] font-black text-lg mb-1">Moins de 5 min</div>
+                      <div className="text-xs text-slate-300">Temps moyen de réponse de nos magasiniers</div>
+                    </div>
+                    <div className="bg-white/10 backdrop-blur-md p-4 rounded-2xl border border-white/15">
+                      <div className="text-emerald-400 font-black text-lg mb-1">Livraison 2h à 4h</div>
+                      <div className="text-xs text-slate-300">Expédition express sur les chantiers du Grand Abidjan</div>
+                    </div>
+                  </div>
+
+                  <div className="pt-4 flex flex-wrap gap-4">
+                    <a
+                      href={`https://wa.me/2250709365023?text=${encodeURIComponent('Bonjour MAXI PLUS SARL, je vous envoie la photo d\'une pièce d\'engin pour un devis urgent.')}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-8 py-4 rounded-2xl btn-primary-mint text-sm font-black inline-flex items-center gap-3 shadow-2xl"
+                    >
+                      <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z" /></svg>
+                      <span>Discuter sur WhatsApp (+225 07 09 36 50 23)</span>
+                    </a>
+                    <a
+                      href="admin.html"
+                      className="px-6 py-4 rounded-2xl bg-white/10 hover:bg-white/20 text-white text-sm font-black border border-white/20 backdrop-blur-md transition-all inline-flex items-center gap-2"
+                    >
+                      <svg className="w-4 h-4 text-[#81B39D]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                      </svg>
+                      <span>Tableau de Bord Administrateur</span>
+                    </a>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-5 flex items-center justify-center">
+                  <div className="w-full max-w-sm animate-float-slow">
+                    <img
+                      src={siteData.mobileAppImage}
+                      alt="App Mobile MAXI PLUS"
+                      className="w-full h-auto drop-shadow-2xl"
+                    />
+                  </div>
+                </div>
+
+              </div>
+            </div>
+          </section>
+        </>
+      )}
+
+      {/* ==============================================================
+          PAGE DÉDIÉE : ENGINS EN VENTE (2 COLONNES PAR LIGNE & RESPONSIVE)
+         ============================================================== */}
+      {isSalePage && (
+        <>
+          <section className="relative pt-24 sm:pt-28 pb-10 sm:pb-14 hero-fullscreen-dark w-full">
+            <div className="absolute top-0 right-1/4 w-72 h-72 bg-[#81B39D]/15 rounded-full blur-3xl pointer-events-none"></div>
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 text-white">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-2.5 max-w-2xl">
+                  <div className="flex items-center gap-2 text-xs text-slate-300 font-semibold">
+                    <a href="index.html" className="hover:text-[#81B39D] transition-colors flex items-center gap-1">
+                      <span>← Accueil</span>
+                    </a>
+                    <span className="text-slate-500">/</span>
+                    <span className="text-[#81B39D] font-bold">Engins en vente</span>
+                  </div>
+                  <span className="text-[10px] sm:text-xs font-extrabold uppercase tracking-widest text-[#011406] bg-[#81B39D] px-3.5 py-1 rounded-full inline-block shadow-sm">
+                    EN VENTE • MATÉRIEL LOURD BTP & POIDS LOURDS
+                  </span>
+                  <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black tracking-tight font-display leading-tight">
+                    Engins en Vente Directe
+                  </h1>
+                  <p className="text-slate-300 text-xs sm:text-base leading-relaxed">
+                    Pelles hydrauliques, chargeuses, bulldozers, camions bennes et tracteurs routiers disponibles à l'acquisition à Abidjan. Tarifs en Francs CFA.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap sm:flex-col gap-2.5 sm:items-end">
+                  <div className="bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl px-4 py-2.5 flex items-center gap-3">
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+                    <div>
+                      <div className="text-xs font-black text-white">{saleMachines.length} Engin(s) en vente</div>
+                      <div className="text-[10px] text-[#81B39D]">Inspection possible à Angré Djorobité</div>
                     </div>
                   </div>
                 </div>
-                <div>
-                  <div className="text-xs font-black text-white flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-                    <span>Parc d'engins en opération</span>
-                  </div>
-                  <div className="text-[10px] text-slate-300">Dépôt Angré Djorobité, Abidjan</div>
-                </div>
-              </div>
-
-            </div>
-
-            {/* Colonne droite : Visuel Engin en vedette avec Badges discrets et élégants */}
-            <div className="lg:col-span-5 relative flex items-center justify-center mt-6 lg:mt-0">
-
-              <div className="relative w-full max-w-md aspect-square flex items-center justify-center">
-
-                {/* Image du tracteur / engin avec animation dynamique */}
-                <div className="w-full h-full animate-tractor flex items-center justify-center">
-                  <img
-                    src="assets/images/hero_tractor.png"
-                    alt="Tracteur MAXI PLUS"
-                    className="w-full h-full object-contain filter drop-shadow-[0_20px_30px_rgba(0,0,0,0.8)]"
-                    onError={(e) => { e.target.src = siteData.heroImage; }}
-                  />
-                </div>
-
-                {/* Badge Flottant 1 : Pièces en stock */}
-                <div className="absolute -top-2 -right-1 sm:right-0 glass-badge text-slate-800 p-2.5 sm:p-3.5 rounded-xl flex items-center gap-2.5 shadow-xl animate-float-reverse">
-                  <div className="w-9 h-9 rounded-lg bg-[#011406] flex items-center justify-center text-[#81B39D] font-black border border-[#81B39D]/30">
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7" />
-                    </svg>
-                  </div>
-                  <div>
-                    <div className="text-[11px] font-black text-[#011406] uppercase">+500 PIÈCES EN STOCK</div>
-                    <div className="text-[10px] text-slate-600 font-semibold">Disponibilité immédiate</div>
-                  </div>
-                </div>
-
-                {/* Badge Flottant 2 : Devis en FCFA */}
-                <div className="absolute -bottom-2 -left-1 sm:left-2 glass-badge text-slate-800 p-2.5 sm:p-3.5 rounded-xl flex items-center gap-2.5 shadow-xl animate-float-slow">
-                  <div className="w-9 h-9 rounded-lg bg-[#011406] flex items-center justify-center text-[#81B39D] font-black border border-[#81B39D]/30">
-                    <span className="text-[10px] font-black">FCFA</span>
-                  </div>
-                  <div>
-                    <div className="text-[11px] font-black text-[#011406]">TARIFS DIRECTS DISTRIBUTEUR</div>
-                    <div className="text-[10px] text-slate-600 font-semibold">Facturation transparente en FCFA</div>
-                  </div>
-                </div>
-
-              </div>
-
-            </div>
-
-          </div>
-
-          {/* BANDEAU DE STATS CHIFFRÉES RAPIDES */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6 pt-10 mt-10 border-t border-white/10 text-center relative z-10">
-            <div className="p-3 rounded-xl bg-white/5 backdrop-blur-sm border border-white/5">
-              <div className="text-2xl sm:text-3xl font-black text-[#81B39D] font-display">+500</div>
-              <div className="text-[11px] text-slate-300 font-semibold mt-0.5">Références de pièces en stock</div>
-            </div>
-            <div className="p-3 rounded-xl bg-white/5 backdrop-blur-sm border border-white/5">
-              <div className="text-2xl sm:text-3xl font-black text-white font-display">2h à 4h</div>
-              <div className="text-[11px] text-slate-300 font-semibold mt-0.5">Délai moyen de livraison à Abidjan</div>
-            </div>
-            <div className="p-3 rounded-xl bg-white/5 backdrop-blur-sm border border-white/5">
-              <div className="text-2xl sm:text-3xl font-black text-[#81B39D] font-display">100%</div>
-              <div className="text-[11px] text-slate-300 font-semibold mt-0.5">Pièces testées & certifiées</div>
-            </div>
-            <div className="p-3 rounded-xl bg-white/5 backdrop-blur-sm border border-white/5">
-              <div className="text-2xl sm:text-3xl font-black text-white font-display">24/7</div>
-              <div className="text-[11px] text-slate-300 font-semibold mt-0.5">Assistance dépannage sur chantier</div>
-            </div>
-          </div>
-
-        </div>
-      </section>
-
-      {/* BANDEAU DÉFILANT CONTINU DES GRANDES MARQUES BTP (MARQUEE TICKER) */}
-      <div className="w-full bg-[#011406] border-y border-[#81B39D]/20 py-4 relative z-10 overflow-hidden">
-        <div className="max-w-7xl mx-auto px-4 mb-2 flex items-center justify-between">
-          <span className="text-[10px] font-black tracking-widest uppercase text-[#81B39D] flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-            <span>MARQUES & CONSTRUCTEURS COUVERTS EN CÔTE D'IVOIRE</span>
-          </span>
-          <span className="text-[10px] text-slate-400 font-semibold hidden sm:inline">Pièces certifiées & compatibles 100% origine</span>
-        </div>
-
-        <div className="marquee-container py-1">
-          <div className="marquee-track">
-            {marqueeBrands.map((brand, bIdx) => (
-              <a
-                key={`${brand.id || 'b'}-${bIdx}`}
-                href={`pieces.html?search=${encodeURIComponent(brand.name)}`}
-                className="flex items-center gap-2.5 px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-white whitespace-nowrap hover:bg-white/10 hover:border-[#81B39D]/40 transition-all flex-shrink-0"
-              >
-                {brand.image ? (
-                  <img src={brand.image} alt={brand.name} className="w-6 h-6 object-contain rounded bg-white/90 p-0.5 flex-shrink-0" />
-                ) : (
-                  <span className="text-base">{brand.icon || '⚙️'}</span>
-                )}
-                <div>
-                  <div className="text-xs font-black text-white tracking-wide">{brand.name}</div>
-                  <div className="text-[9px] text-[#81B39D] font-medium">{brand.description || brand.desc}</div>
-                </div>
-              </a>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* ESTIMATEUR EXPRESS & SIMULATEUR DEVIS EN DIRECT */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-10 mb-6 relative z-20">
-        <div className="bg-white rounded-3xl p-5 sm:p-7 border border-slate-200/90 shadow-xl relative overflow-hidden">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-100">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-[#03300D] text-[#81B39D] flex items-center justify-center font-black">
-                ⚡
-              </div>
-              <div>
-                <h3 className="text-base sm:text-lg font-black text-[#03300D] font-display">
-                  Simulateur Express de Devis & Tarifs en Direct
-                </h3>
-                <p className="text-slate-500 text-xs">
-                  Calculez immédiatement le coût d'une location ou d'une pièce en Francs CFA et transmettez sur WhatsApp (+225 07 09 36 50 23).
-                </p>
               </div>
             </div>
+          </section>
 
-            {/* Sélecteur de mode */}
-            <div className="flex rounded-xl bg-slate-100 p-1 border border-slate-200/60 self-start md:self-auto">
-              <button
-                onClick={() => setSimType('rental')}
-                className={`px-4 py-1.5 rounded-lg text-xs font-black transition-all ${
-                  simType === 'rental' ? 'bg-[#03300D] text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                🚜 Location d'Engin
-              </button>
-              <button
-                onClick={() => setSimType('parts')}
-                className={`px-4 py-1.5 rounded-lg text-xs font-black transition-all ${
-                  simType === 'parts' ? 'bg-[#03300D] text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                ⚙️ Pièces de Rechange
-              </button>
-            </div>
-          </div>
+          <section id="engins-vente" className="py-8 sm:py-12 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full min-w-0">
 
-          {/* Contenu Simulateur Location */}
-          {simType === 'rental' && (() => {
-            const selectedMach = machines.find(m => m.id === parseInt(simMachineId)) || machines[0] || {};
-            const unitRate = simDurationUnit === 'days' ? (selectedMach.price_day || 0) : (selectedMach.price_month || 0);
-            const estTotal = unitRate * (parseInt(simDuration) || 1);
-            const waSimMsg = `Bonjour MAXI PLUS SARL, je souhaite demander la disponibilité pour la location de : ${selectedMach.name || 'Engin BTP'} pour une durée de ${simDuration} ${simDurationUnit === 'days' ? 'Jour(s)' : 'Mois'}. Estimation : ${formatFCFA(estTotal)}. Chantier en Côte d'Ivoire.`;
-
-            return (
-              <div className="pt-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Choisir l'Engin :</label>
-                  <select
-                    value={simMachineId}
-                    onChange={(e) => setSimMachineId(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-[#03300D] bg-slate-50 outline-none"
+            {/* Barre de Recherche & Filtres par Type */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 w-full min-w-0">
+              <div className="w-full md:max-w-md relative">
+                <input
+                  type="text"
+                  placeholder="Rechercher un engin (ex: SDLG, XCMG, Pelle, HOWO)..."
+                  value={saleSearchQuery}
+                  onChange={(e) => setSaleSearchQuery(e.target.value)}
+                  className="w-full pl-10 pr-9 py-3 rounded-2xl bg-white border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#81B39D] shadow-sm"
+                />
+                <svg className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 absolute left-3.5 top-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+                {saleSearchQuery && (
+                  <button
+                    onClick={() => setSaleSearchQuery('')}
+                    className="absolute right-3 top-3 text-slate-400 hover:text-slate-700 text-sm font-bold px-1"
                   >
-                    {machines.map(m => (
-                      <option key={m.id} value={m.id}>{m.name} ({m.brand})</option>
-                    ))}
-                  </select>
-                </div>
+                    ✕
+                  </button>
+                )}
+              </div>
 
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Durée :</label>
-                    <input
-                      type="number"
-                      min="1"
-                      value={simDuration}
-                      onChange={(e) => setSimDuration(e.target.value)}
-                      className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Période :</label>
-                    <select
-                      value={simDurationUnit}
-                      onChange={(e) => setSimDurationUnit(e.target.value)}
-                      className="w-full px-2.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold bg-white outline-none"
+              <div className="text-xs font-bold text-slate-600 bg-white border border-slate-200 px-3.5 py-2 rounded-xl shadow-sm self-start md:self-auto">
+                {saleMachines.length} engin(s) affiché(s)
+              </div>
+            </div>
+
+            <div className="w-full min-w-0 mb-6 sm:mb-8">
+              <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
+                {[
+                  { label: 'Tous les engins en vente', val: 'all' },
+                  { label: 'Pelles Mécaniques', val: 'Pelle' },
+                  { label: 'Chargeuses', val: 'Chargeuse' },
+                  { label: 'Bulldozers', val: 'Bulldozer' },
+                  { label: 'Poids Lourds & Tracteurs', val: 'Poids Lourd' },
+                  { label: 'Chariots', val: 'Manutention' }
+                ].map(f => (
+                  <button
+                    key={f.val}
+                    onClick={() => setSelectedSaleType(f.val)}
+                    className={`px-4 py-2 rounded-full text-[11px] sm:text-xs font-black whitespace-nowrap flex-shrink-0 transition-all ${selectedSaleType === f.val
+                      ? 'bg-[#03300D] text-white shadow-md'
+                      : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+                      }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Grille des Engins en Vente : STRICTEMENT 2 COLONNES PAR LIGNE & RESPONSIVE */}
+            {loading ? (
+              <div className="grid grid-cols-2 md:grid-cols-2 gap-2.5 sm:gap-6 lg:gap-8">
+                {[1, 2, 3, 4].map(n => (
+                  <div key={n} className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200 animate-pulse h-64"></div>
+                ))}
+              </div>
+            ) : saleMachines.length === 0 ? (
+              <div className="bg-white rounded-3xl border border-slate-200 p-10 sm:p-16 text-center space-y-4 shadow-sm">
+                <div className="w-16 h-16 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                  <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>
+                </div>
+                <h3 className="text-lg font-black text-[#03300D] font-display">Aucun engin en vente ne correspond à ce filtre</h3>
+                <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
+                  Réinitialisez vos filtres ou contactez-nous directement sur WhatsApp pour connaître nos arrivages d'engins neufs et d'occasion.
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                  {(selectedSaleType !== 'all' || saleSearchQuery) && (
+                    <button
+                      onClick={() => { setSelectedSaleType('all'); setSaleSearchQuery(''); }}
+                      className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#03300D] text-xs font-black"
                     >
-                      <option value="days">Jour(s)</option>
-                      <option value="months">Mois</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="bg-emerald-50 p-3 rounded-xl border border-emerald-200">
-                  <div className="text-[10px] font-bold text-emerald-800 uppercase">Tarif Estimé ({simDuration} {simDurationUnit === 'days' ? 'j' : 'mois'})</div>
-                  <div className="text-lg font-black text-emerald-950 font-mono mt-0.5">{formatFCFA(estTotal)}</div>
-                </div>
-
-                <div>
+                      Afficher tous les engins
+                    </button>
+                  )}
                   <a
-                    href={`https://api.whatsapp.com/send?phone=${WHATSAPP_PHONE}&text=${encodeURIComponent(waSimMsg)}`}
+                    href={`https://api.whatsapp.com/send?phone=${WHATSAPP_PHONE}&text=${encodeURIComponent('Bonjour MAXI PLUS SARL, je souhaite connaître vos engins disponibles à la vente.')}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center justify-center gap-2 shadow-md transition-all active:scale-95"
+                    className="px-5 py-2.5 rounded-xl btn-primary-mint text-xs font-black shadow-md"
                   >
-                    <svg className="w-4 h-4 fill-current flex-shrink-0" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>
-                    <span>Transmettre sur WhatsApp</span>
+                    Contacter sur WhatsApp
                   </a>
                 </div>
               </div>
-            );
-          })()}
+            ) : (
+              <div className="grid grid-cols-2 md:grid-cols-2 gap-2.5 sm:gap-6 lg:gap-8 w-full">
+                {saleMachines.map(mach => {
+                  const salePrice = parseInt(mach.sale_price) || 0;
+                  const waBuyMsg = `Bonjour MAXI PLUS SARL, je suis intéressé par l'achat de l'engin : ${mach.name} (${mach.brand} ${mach.model || ''}) affiché à ${salePrice > 0 ? formatFCFA(salePrice) : 'Sur devis'}.`;
 
-          {/* Contenu Simulateur Pièces */}
-          {simType === 'parts' && (
-            <div className="pt-5 grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Catégorie de Pièce :</label>
-                <select
-                  value={selectedCategory}
-                  onChange={(e) => setSelectedCategory(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-[#03300D] bg-slate-50 outline-none"
-                >
-                  <option value="all">Toutes les catégories ({products.length} références)</option>
-                  {categories.map(c => (
-                    <option key={c.id} value={c.id.toString()}>{c.name}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Recherche par Mot-clé / Réf :</label>
-                <input
-                  type="text"
-                  placeholder="Ex: SDLG, filtre huile, godet..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs outline-none"
-                />
-              </div>
-
-              <div>
-                <button
-                  onClick={() => {
-                    const q = new URLSearchParams();
-                    if (selectedCategory && selectedCategory !== 'all') q.set('category', selectedCategory);
-                    if (searchQuery.trim()) q.set('search', searchQuery.trim());
-                    const qs = q.toString();
-                    window.location.href = qs ? `pieces.html?${qs}` : 'pieces.html';
-                  }}
-                  className="w-full py-3 px-4 rounded-xl btn-primary-mint text-xs font-black flex items-center justify-center gap-2 shadow-md transition-all active:scale-95"
-                >
-                  <span>Explorer les pièces disponibles</span>
-                  <span>→</span>
-                </button>
-              </div>
-            </div>
-          )}
-
-        </div>
-      </div>
-
-      {/* 3. NOS DOMAINES D'EXPERTISE (SERVICES WE PROVIDE - DÉTAILLÉ & COMPLET) */}
-      <section id="services" className={`py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto transition-all ${currentPage === 'services' ? 'ring-2 ring-[#81B39D] rounded-3xl p-6 bg-white shadow-xl my-6' : ''
-        }`}>
-        {currentPage === 'services' && (
-          <div className="mb-6 flex items-center justify-between bg-emerald-50 border border-emerald-200 px-4 py-2.5 rounded-2xl">
-            <span className="text-xs font-black text-emerald-900 uppercase tracking-wider">Page dédiée : Nos Services</span>
-            <button onClick={() => navigateTo('home')} className="text-xs text-emerald-700 font-bold hover:underline">← Retour à l'accueil</button>
-          </div>
-        )}
-        <div className="text-center max-w-3xl mx-auto mb-16 space-y-3">
-          <span className="text-xs font-black uppercase tracking-widest text-[#03300D] bg-[#81B39D]/25 px-4 py-1.5 rounded-full inline-block border border-[#81B39D]/30">
-            EXPERTISE CHANTIER & LOGISTIQUE BTP
-          </span>
-          <h2 className="text-3xl sm:text-5xl font-extrabold text-[#03300D] tracking-tight font-display">
-            NOS SERVICES & DOMAINES D'EXPERTISE
-          </h2>
-          <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
-            MAXI PLUS SARL vous accompagne de bout en bout pour garantir la productivité continue de vos chantiers en Côte d'Ivoire. Découvrez nos solutions complètes ci-dessous.
-          </p>
-        </div>
-
-        {/* Grille de 4 Services Détaillés & Professionnels */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-
-          {/* Service 1 : Importation & Vente de Pièces */}
-          <div className="service-card-dark p-6 sm:p-7 flex flex-col justify-between shadow-2xl relative overflow-hidden group">
-            <div>
-              <div className="w-12 h-12 rounded-2xl bg-white/10 text-[#81B39D] flex items-center justify-center font-black mb-5 border border-white/10 group-hover:scale-110 transition-transform">
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
-              </div>
-              <div className="flex flex-wrap gap-1.5 mb-3">
-                <span className="text-[10px] font-bold bg-[#81B39D]/20 text-[#81B39D] px-2.5 py-0.5 rounded-full">Chine & Europe</span>
-                <span className="text-[10px] font-bold bg-[#81B39D]/20 text-[#81B39D] px-2.5 py-0.5 rounded-full">Stock Local</span>
-              </div>
-              <h3 className="text-xl font-black text-white font-display mb-2.5">
-                Vente & Importation de Pièces
-              </h3>
-              <p className="text-slate-300 text-xs leading-relaxed mb-4">
-                Approvisionnement direct auprès des usines mères chinoises (SDLG, XCMG, LiuGong, Shantui) et européennes. Pièces d'usure, filtres Donaldson/Fleetguard, dents de godet et composants certifiés avec garantie de conformité.
-              </p>
-              <ul className="text-[11px] text-slate-300 space-y-1.5 border-t border-white/10 pt-3">
-                <li className="flex items-center gap-1.5">✓ Dents de godet & lames d'usure</li>
-                <li className="flex items-center gap-1.5">✓ Filtration gasoil, huile, air</li>
-                <li className="flex items-center gap-1.5">✓ Pompes & distributeurs hydrauliques</li>
-              </ul>
-            </div>
-
-            <div className="pt-6 mt-4 border-t border-white/10 flex items-center justify-between">
-              <a href="pieces.html" className="px-4 py-2 rounded-xl btn-primary-mint text-xs font-black inline-flex items-center gap-1.5">
-                <span>Voir les Pièces</span>
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
-              </a>
-              <div className="w-12 h-12 rounded-xl overflow-hidden bg-white/10 p-1 flex-shrink-0">
-                <img src={siteData.servicePartsImage} alt="Pièces" className="w-full h-full object-contain" />
-              </div>
-            </div>
-          </div>
-
-          {/* Service 2 : Location de Matériel Lourd */}
-          <div className="service-card-light p-6 sm:p-7 flex flex-col justify-between shadow-xl relative overflow-hidden group">
-            <div>
-              <div className="w-12 h-12 rounded-2xl bg-[#03300D] text-[#81B39D] flex items-center justify-center font-black mb-5 shadow-sm group-hover:scale-110 transition-transform">
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>
-              </div>
-              <div className="flex flex-wrap gap-1.5 mb-3">
-                <span className="text-[10px] font-bold bg-[#03300D]/10 text-[#03300D] px-2.5 py-0.5 rounded-full">Jour / Mois</span>
-                <span className="text-[10px] font-bold bg-[#03300D]/10 text-[#03300D] px-2.5 py-0.5 rounded-full">+ Chauffeur</span>
-              </div>
-              <h3 className="text-xl font-black text-[#03300D] font-display mb-2.5">
-                Location d'Engins & Poids Lourds
-              </h3>
-              <p className="text-slate-600 text-xs leading-relaxed mb-4">
-                Parc moderne de pelles hydrauliques (21T - 36T), chargeuses sur pneus, bulldozers et camions bennes 20m³. Disponibilité immédiate avec chauffeurs expérimentés et suivi télématique.
-              </p>
-              <ul className="text-[11px] text-slate-600 space-y-1.5 border-t border-slate-200 pt-3">
-                <li className="flex items-center gap-1.5">✓ Pelles chenillées SDLG & Cat</li>
-                <li className="flex items-center gap-1.5">✓ Chargeuses frontales & bulldozers</li>
-                <li className="flex items-center gap-1.5">✓ Camions bennes terrassement</li>
-              </ul>
-            </div>
-
-            <div className="pt-6 mt-4 border-t border-slate-200 flex items-center justify-between">
-              <a href="#engins-location" className="px-4 py-2 rounded-xl btn-primary-dark text-xs font-black inline-flex items-center gap-1.5">
-                <span>Louer un Engin</span>
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" /></svg>
-              </a>
-              <div className="w-12 h-12 rounded-xl overflow-hidden bg-[#81B39D]/20 p-1 flex-shrink-0">
-                <img src={siteData.serviceRentalImage} alt="Location" className="w-full h-full object-contain" />
-              </div>
-            </div>
-          </div>
-
-          {/* Service 3 : Maintenance & Atelier Mobile */}
-          <div className="bg-white border border-slate-200 rounded-[28px] p-6 sm:p-7 flex flex-col justify-between shadow-xl hover:border-[#81B39D] transition-all group">
-            <div>
-              <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-700 flex items-center justify-center font-black mb-5 border border-amber-200 group-hover:scale-110 transition-transform">
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
-              </div>
-              <div className="flex flex-wrap gap-1.5 mb-3">
-                <span className="text-[10px] font-bold bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-full">Sur Chantier</span>
-                <span className="text-[10px] font-bold bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-full">24h/7j</span>
-              </div>
-              <h3 className="text-xl font-black text-[#03300D] font-display mb-2.5">
-                Maintenance & Atelier Mobile
-              </h3>
-              <p className="text-slate-600 text-xs leading-relaxed mb-4">
-                Véhicules d'intervention équipés de sertisseuses de flexibles hydrauliques mobiles, valises de diagnostic électronique multimarques et mécaniciens chevronnés pour dépanner vos engins directement sur site.
-              </p>
-              <ul className="text-[11px] text-slate-600 space-y-1.5 border-t border-slate-100 pt-3">
-                <li className="flex items-center gap-1.5">✓ Sertissage de flexibles sur chantier</li>
-                <li className="flex items-center gap-1.5">✓ Remplacement de joints de vérins</li>
-                <li className="flex items-center gap-1.5">✓ Révision moteurs Weichai / Cummins</li>
-              </ul>
-            </div>
-
-            <div className="pt-6 mt-4 border-t border-slate-100 flex items-center justify-between">
-              <a
-                href={`https://wa.me/2250709365023?text=${encodeURIComponent('Bonjour MAXI PLUS, j\'ai une urgence mécanique sur chantier.')}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black inline-flex items-center gap-1.5 shadow-sm"
-              >
-                <span>Dépannage 24/7</span>
-              </a>
-              <span className="text-[11px] font-bold text-slate-400">Intervention 2h</span>
-            </div>
-          </div>
-
-          {/* Service 4 : Sourcing Express & Devis Personnalisé */}
-          <div className="bg-white border border-slate-200 rounded-[28px] p-6 sm:p-7 flex flex-col justify-between shadow-xl hover:border-[#81B39D] transition-all group">
-            <div>
-              <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-800 flex items-center justify-center font-black mb-5 border border-emerald-200 group-hover:scale-110 transition-transform">
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>
-              </div>
-              <div className="flex flex-wrap gap-1.5 mb-3">
-                <span className="text-[10px] font-bold bg-emerald-100 text-emerald-900 px-2.5 py-0.5 rounded-full">Devis sous 15 min</span>
-                <span className="text-[10px] font-bold bg-emerald-100 text-emerald-900 px-2.5 py-0.5 rounded-full">Facture Proforma</span>
-              </div>
-              <h3 className="text-xl font-black text-[#03300D] font-display mb-2.5">
-                Sourcing Express de Pièces Rares
-              </h3>
-              <p className="text-slate-600 text-xs leading-relaxed mb-4">
-                Une pièce introuvable sur le marché ivoirien ? Notre bureau de liaison en Chine localise la référence exacte en usine avec expédition aérienne express en 72h-96h à l'aéroport d'Abidjan (FHB).
-              </p>
-              <ul className="text-[11px] text-slate-600 space-y-1.5 border-t border-slate-100 pt-3">
-                <li className="flex items-center gap-1.5">✓ Identification par numéro de châssis</li>
-                <li className="flex items-center gap-1.5">✓ Expédition par fret aérien express</li>
-                <li className="flex items-center gap-1.5">✓ Dédouanement et livraison chantier</li>
-              </ul>
-            </div>
-
-            <div className="pt-6 mt-4 border-t border-slate-100 flex items-center justify-between">
-              <a
-                href="#contact"
-                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#03300D] text-xs font-black inline-flex items-center gap-1.5"
-              >
-                <span>Demander un Devis</span>
-              </a>
-              <span className="text-[11px] font-mono font-bold text-emerald-700">Abidjan & Intérieur</span>
-            </div>
-          </div>
-
-        </div>
-
-        {/* Bannière de réassurance des marques prises en charge */}
-        <div className="mt-12 p-6 rounded-3xl bg-slate-100/80 border border-slate-200 flex flex-col md:flex-row items-center justify-between gap-6">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-[#03300D] text-[#81B39D] flex items-center justify-center font-black flex-shrink-0">
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" /></svg>
-            </div>
-            <div>
-              <div className="text-sm font-black text-[#03300D]">Pièces 100% Compatibles & Certifiées Origine</div>
-              <div className="text-xs text-slate-500">Prise en charge officielle : SDLG, XCMG, LIUGONG, SHANTUI, SANY, CATERPILLAR, KOMATSU, WEICHAI.</div>
-            </div>
-          </div>
-          <a
-            href={`https://wa.me/2250709365023?text=${encodeURIComponent('Bonjour MAXI PLUS, j\'aimerais vérifier la compatibilité d\'une pièce.')}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-6 py-3 rounded-2xl btn-primary-mint text-xs font-black whitespace-nowrap shadow-md"
-          >
-            Vérifier une référence par photo
-          </a>
-        </div>
-      </section>
-
-      {/* 4. SECTION LOCATION ENGINS, TRACTEURS & POIDS LOURDS */}
-      <section id="engins-location" className={`py-16 bg-slate-100/80 border-y border-slate-200 px-4 sm:px-6 lg:px-8 transition-all ${currentPage === 'rental' ? 'ring-2 ring-[#81B39D] rounded-3xl p-6 bg-white shadow-xl my-6' : ''
-        }`}>
-        <div className="max-w-7xl mx-auto">
-          {currentPage === 'rental' && (
-            <div className="mb-6 flex items-center justify-between bg-emerald-50 border border-emerald-200 px-4 py-2.5 rounded-2xl">
-              <span className="text-xs font-black text-emerald-900 uppercase tracking-wider">Page dédiée : Location d'Engins & Poids Lourds</span>
-              <button onClick={() => navigateTo('home')} className="text-xs text-emerald-700 font-bold hover:underline">← Retour à l'accueil</button>
-            </div>
-          )}
-
-          <div className="flex flex-col md:flex-row md:items-end justify-between mb-10 gap-4">
-            <div>
-              <span className="text-xs font-extrabold uppercase tracking-widest text-[#03300D] bg-[#81B39D]/25 px-4 py-1.5 rounded-full inline-block">
-                PARC MATÉRIEL EN LOCATION
-              </span>
-              <h2 className="text-3xl sm:text-4xl font-extrabold text-[#03300D] tracking-tight mt-2 font-display">
-                Tracteurs, Pelles & Poids Lourds
-              </h2>
-              <p className="text-slate-600 text-sm mt-1 max-w-xl">
-                Location flexible à la journée ou au mois. Statuts de disponibilité vérifiés en direct.
-              </p>
-            </div>
-
-            {/* Filtres par type */}
-            <div className="flex flex-wrap gap-2">
-              {[
-                { label: 'Tous les engins', val: 'all' },
-                { label: 'Pelles Mécaniques', val: 'Pelle' },
-                { label: 'Chargeuses', val: 'Chargeuse' },
-                { label: 'Bulldozers', val: 'Bulldozer' },
-                { label: 'Poids Lourds & Tracteurs', val: 'Poids Lourd' },
-                { label: 'Chariots', val: 'Manutention' }
-              ].map(f => (
-                <button
-                  key={f.val}
-                  onClick={() => setSelectedMachineType(f.val)}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${selectedMachineType === f.val
-                    ? 'bg-[#03300D] text-white shadow-md'
-                    : 'bg-white text-slate-700 hover:bg-slate-200 border border-slate-200'
-                    }`}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Grille des Engins - 2 Colonnes par ligne sur Mobile (grid-cols-2) */}
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6 lg:gap-8">
-            {filteredMachines.map(mach => {
-              const isDispo = mach.status === 'Disponible';
-              const isLoue = mach.status === 'En location';
-              const isMaint = mach.status === 'En maintenance';
-
-              return (
-                <div
-                  key={mach.id}
-                  className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200 shadow-sm hover:shadow-2xl transition-all duration-300 flex flex-col overflow-hidden group mobile-card-tight"
-                >
-                  <div className="relative aspect-[4/3] bg-gradient-to-br from-[#0a2e16] to-[#03300D] overflow-hidden p-2 sm:p-6 flex items-center justify-center product-img-box">
-                    <img
-                      src={mach.image}
-                      alt={mach.name}
-                      className="w-full h-full object-contain transition-transform duration-500 group-hover:scale-105"
-                      onError={(e) => { e.target.src = 'assets/images/machine_excavator.svg'; }}
-                    />
-
-                    {/* Badge Statut */}
-                    <div className="absolute top-2 right-2 sm:top-4 sm:right-4">
-                      {isDispo && (
-                        <span className="inline-flex items-center gap-1 sm:gap-1.5 px-2 py-0.5 sm:px-3 sm:py-1 rounded-full badge-disponible text-[10px] sm:text-xs font-black shadow-sm">
-                          <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-emerald-600 animate-pulse"></span>
-                          <span className="hidden xs:inline">Disponible</span>
-                          <span className="xs:hidden">Dispo</span>
-                        </span>
-                      )}
-                      {isLoue && (
-                        <span className="inline-flex items-center gap-1 sm:gap-1.5 px-2 py-0.5 sm:px-3 sm:py-1 rounded-full badge-location text-[10px] sm:text-xs font-black shadow-sm">
-                          <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-amber-600"></span>
-                          <span>Loué</span>
-                        </span>
-                      )}
-                      {isMaint && (
-                        <span className="inline-flex items-center gap-1 sm:gap-1.5 px-2 py-0.5 sm:px-3 sm:py-1 rounded-full badge-maintenance text-[10px] sm:text-xs font-black shadow-sm">
-                          <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-slate-500"></span>
-                          <span>Maintenance</span>
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="absolute bottom-1.5 left-2 sm:bottom-3 sm:left-4 bg-black/60 backdrop-blur-md px-2 py-0.5 sm:px-3 sm:py-1 rounded text-white text-[9px] sm:text-[11px] font-bold">
-                      {mach.brand}
-                    </div>
-                  </div>
-
-                  <div className="p-3 sm:p-6 flex-1 flex flex-col justify-between space-y-2 sm:space-y-4">
-                    <div>
-                      <div className="text-[10px] sm:text-xs font-extrabold text-[#81B39D] uppercase tracking-wider">{mach.type}</div>
-                      <h3 className="text-xs sm:text-xl font-extrabold text-[#03300D] font-display mt-0.5 sm:mt-1 line-clamp-1">{mach.name}</h3>
-                      <p className="text-slate-500 text-[10px] sm:text-xs mt-1 sm:mt-2 line-clamp-2 leading-relaxed hidden sm:block">
-                        {mach.specs}
-                      </p>
-                    </div>
-
-                    <div className="bg-slate-50 rounded-xl sm:rounded-2xl p-2 sm:p-4 border border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-0">
-                      <div>
-                        <div className="text-[9px] sm:text-[11px] text-slate-500 font-semibold uppercase">Tarif Jour</div>
-                        <div className="text-xs sm:text-lg font-black text-[#03300D]">{formatFCFA(mach.price_day)}</div>
-                      </div>
-                      <div className="sm:text-right sm:border-l sm:border-slate-200 sm:pl-4">
-                        <div className="text-[9px] sm:text-[11px] text-slate-500 font-semibold uppercase">Tarif Mois</div>
-                        <div className="text-[11px] sm:text-sm font-bold text-slate-700">{formatFCFA(mach.price_month)}</div>
-                      </div>
-                    </div>
-
-                    <button
-                      onClick={() => setBookingMachine(mach)}
-                      disabled={!isDispo}
-                      className={`w-full py-2.5 sm:py-3.5 rounded-xl font-black text-[11px] sm:text-xs flex items-center justify-center gap-1.5 sm:gap-2 transition-all ${isDispo
-                        ? 'btn-primary-dark shadow-md'
-                        : 'bg-slate-200 text-slate-500 cursor-not-allowed'
-                        }`}
+                  return (
+                    <div
+                      key={mach.id}
+                      className="catalog-card-2col rounded-2xl sm:rounded-3xl overflow-hidden flex flex-col justify-between shadow-sm hover:shadow-2xl transition-all group min-w-0 bg-white border border-slate-200"
                     >
-                      <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                      </svg>
-                      <span>{isDispo ? 'Réserver' : 'Indisponible'}</span>
-                    </button>
+                      {/* Bandeau supérieur "EN VENTE" au-dessus */}
+                      <div className="bg-gradient-to-r from-[#03300D] to-[#064d16] px-2.5 sm:px-5 py-1.5 sm:py-2 flex items-center justify-between gap-2 text-white">
+                        <span className="inline-flex items-center gap-1 sm:gap-1.5 text-[9px] sm:text-xs font-black uppercase tracking-wider text-[#81B39D]">
+                          <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                          <span>EN VENTE</span>
+                        </span>
+                        <span className="text-[8px] sm:text-[10px] font-bold bg-white/15 px-2 py-0.5 rounded-full truncate">
+                          {mach.brand} {mach.model}
+                        </span>
+                      </div>
 
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                      {/* Image Engin */}
+                      <div className="relative aspect-[4/3] sm:aspect-[16/10] bg-gradient-to-br from-[#0a2e16] to-[#03300D] overflow-hidden p-2.5 sm:p-6 flex items-center justify-center">
+                        <img
+                          src={mach.image}
+                          alt={mach.name}
+                          className="w-full h-full object-contain transition-transform duration-500 group-hover:scale-105"
+                          onError={(e) => { e.target.src = 'assets/images/machine_excavator.svg'; }}
+                        />
+                        {(mach.for_rent === 1 || mach.for_rent === true) && (
+                          <div className="absolute bottom-1.5 right-1.5 sm:bottom-3 sm:right-3 bg-white/90 backdrop-blur-sm text-[#03300D] text-[8px] sm:text-[10px] font-black px-2 py-0.5 rounded-full shadow-sm">
+                            Aussi en location
+                          </div>
+                        )}
+                      </div>
 
-        </div>
-      </section>
+                      {/* Contenu & Prix de Vente */}
+                      <div className="p-2.5 sm:p-6 flex-1 flex flex-col justify-between space-y-2.5 sm:space-y-4">
+                        <div className="min-w-0">
+                          <div className="text-[9px] sm:text-xs font-extrabold text-[#81B39D] uppercase tracking-wider truncate">
+                            {mach.type}
+                          </div>
+                          <h3 className="text-xs sm:text-xl font-black text-[#03300D] font-display mt-0.5 sm:mt-1 line-clamp-2 leading-snug min-h-[2rem] sm:min-h-0">
+                            {mach.name}
+                          </h3>
+                          <p className="hidden sm:block text-slate-500 text-xs mt-2 line-clamp-2 leading-relaxed">
+                            {mach.specs}
+                          </p>
+                        </div>
 
-      {/* 6. SECTION CONTACT & DEVIS (ANCRE #contact) */}
-      <section id="contact" className={`py-20 px-4 sm:px-6 lg:px-8 bg-gradient-to-b from-white to-slate-100 transition-all ${currentPage === 'contact' ? 'ring-2 ring-[#81B39D] rounded-3xl p-6 bg-white shadow-xl my-6' : ''
-        }`}>
-        {currentPage === 'contact' && (
-          <div className="max-w-7xl mx-auto mb-6 flex items-center justify-between bg-emerald-50 border border-emerald-200 px-4 py-2.5 rounded-2xl">
-            <span className="text-xs font-black text-emerald-900 uppercase tracking-wider">Page dédiée : Contact & Demande de Devis</span>
-            <button onClick={() => navigateTo('home')} className="text-xs text-emerald-700 font-bold hover:underline">← Retour à l'accueil</button>
-          </div>
-        )}
-        <div className="max-w-7xl mx-auto rounded-[40px] bg-gradient-to-br from-[#011406] via-[#03300D] to-[#011406] text-white p-8 sm:p-14 lg:p-16 relative overflow-hidden shadow-2xl border border-[#81B39D]/20">
+                        <div className="bg-emerald-50/70 rounded-xl sm:rounded-2xl p-2 sm:p-4 border border-emerald-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                          <div>
+                            <div className="text-[8px] sm:text-[10px] text-emerald-800 font-bold uppercase tracking-wider">Prix de vente TTC</div>
+                            <div className="text-xs sm:text-xl font-black text-[#03300D]">
+                              {salePrice > 0 ? formatFCFA(salePrice) : 'Sur devis'}
+                            </div>
+                          </div>
+                          {mach.price_day > 0 && (mach.for_rent === 1 || mach.for_rent === true) && (
+                            <div className="hidden sm:block text-right text-[10px] text-slate-500 border-l border-emerald-200 pl-3">
+                              <div>Option Location</div>
+                              <div className="font-bold text-slate-700">{formatFCFA(mach.price_day)} / j</div>
+                            </div>
+                          )}
+                        </div>
 
-          <div className="absolute top-0 right-0 w-80 h-80 bg-[#81B39D]/15 rounded-full blur-3xl pointer-events-none"></div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center relative z-10">
-
-            <div className="lg:col-span-7 space-y-6">
-              <span className="text-xs font-black uppercase tracking-widest text-[#81B39D] bg-white/10 px-4 py-1.5 rounded-full inline-block border border-white/10">
-                SERVICE CLIENT IMMÉDIAT • CÔTE D'IVOIRE
-              </span>
-              <h2 className="text-3xl sm:text-5xl font-black font-display tracking-tight leading-tight">
-                BESOIN D'UNE PIÈCE OU D'UN ENGIN EN URGENCE ?
-              </h2>
-              <p className="text-slate-200 text-base leading-relaxed">
-                Prenez simplement une photo de la pièce défaillante ou de la plaque constructeur de votre machine et contactez notre équipe technique directement. Nous vous transmettons votre devis chiffré en FCFA sous 15 minutes.
-              </p>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                <div className="bg-white/10 backdrop-blur-md p-4 rounded-2xl border border-white/15">
-                  <div className="text-[#81B39D] font-black text-lg mb-1">Moins de 5 min</div>
-                  <div className="text-xs text-slate-300">Temps moyen de réponse de nos magasiniers</div>
-                </div>
-                <div className="bg-white/10 backdrop-blur-md p-4 rounded-2xl border border-white/15">
-                  <div className="text-emerald-400 font-black text-lg mb-1">Livraison 2h à 4h</div>
-                  <div className="text-xs text-slate-300">Expédition express sur les chantiers du Grand Abidjan</div>
-                </div>
+                        <div className="flex items-center gap-1.5 sm:gap-2.5">
+                          <a
+                            href={`https://api.whatsapp.com/send?phone=${WHATSAPP_PHONE}&text=${encodeURIComponent(waBuyMsg)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-2 sm:p-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-all flex-shrink-0"
+                            title="Demander info achat sur WhatsApp (+225 07 09 36 50 23)"
+                          >
+                            <svg className="w-4 h-4 sm:w-5 sm:h-5 fill-current" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>
+                          </a>
+                          <button
+                            onClick={() => setBuyingMachine(mach)}
+                            className="flex-1 py-2 sm:py-3 px-2.5 sm:px-4 rounded-xl btn-primary-mint text-[#03300D] font-black text-[10px] sm:text-xs shadow-md flex items-center justify-center gap-1.5 transition-all"
+                          >
+                            <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+                            </svg>
+                            <span>Acheter / Devis</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
+            )}
 
-              <div className="pt-4 flex flex-wrap gap-4">
-                <a
-                  href={`https://wa.me/2250709365023?text=${encodeURIComponent('Bonjour MAXI PLUS SARL, je vous envoie la photo d\'une pièce d\'engin pour un devis urgent.')}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-8 py-4 rounded-2xl btn-primary-mint text-sm font-black inline-flex items-center gap-3 shadow-2xl"
-                >
-                  <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z" /></svg>
-                  <span>Discuter sur WhatsApp (+225 07 09 36 50 23)</span>
-                </a>
-                <a
-                  href="admin.html"
-                  className="px-6 py-4 rounded-2xl bg-white/10 hover:bg-white/20 text-white text-sm font-black border border-white/20 backdrop-blur-md transition-all inline-flex items-center gap-2"
-                >
-                  <svg className="w-4 h-4 text-[#81B39D]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                  </svg>
-                  <span>Tableau de Bord Administrateur</span>
-                </a>
-              </div>
-            </div>
-
-            <div className="lg:col-span-5 flex items-center justify-center">
-              <div className="w-full max-w-sm animate-float-slow">
-                <img
-                  src={siteData.mobileAppImage}
-                  alt="App Mobile MAXI PLUS"
-                  className="w-full h-auto drop-shadow-2xl"
-                />
-              </div>
-            </div>
-
-          </div>
-        </div>
-      </section>
+          </section>
         </>
       )}
 
@@ -1560,7 +1890,7 @@ function App() {
                             className="p-1.5 sm:p-2.5 rounded-lg sm:rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition-all flex-shrink-0"
                             title="Commander directement sur WhatsApp (+225 07 09 36 50 23)"
                           >
-                            <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>
+                            <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z" /></svg>
                           </a>
 
                           <button
@@ -1606,11 +1936,10 @@ function App() {
                     <button
                       onClick={() => goToCatalogPage(safeCatalogPage - 1)}
                       disabled={safeCatalogPage <= 1}
-                      className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 border transition-all ${
-                        safeCatalogPage <= 1
+                      className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 border transition-all ${safeCatalogPage <= 1
                           ? 'bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed'
                           : 'bg-white text-[#03300D] border-slate-300 hover:bg-slate-50 hover:border-[#81B39D] shadow-sm'
-                      }`}
+                        }`}
                     >
                       <span>←</span>
                       <span>Précédent</span>
@@ -1623,11 +1952,10 @@ function App() {
                         <button
                           key={p}
                           onClick={() => goToCatalogPage(p)}
-                          className={`w-9 h-9 rounded-xl text-xs font-black transition-all flex items-center justify-center ${
-                            safeCatalogPage === p
+                          className={`w-9 h-9 rounded-xl text-xs font-black transition-all flex items-center justify-center ${safeCatalogPage === p
                               ? 'bg-[#03300D] text-[#81B39D] shadow-md border border-[#03300D]'
                               : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
-                          }`}
+                            }`}
                         >
                           {p}
                         </button>
@@ -1637,11 +1965,10 @@ function App() {
                     <button
                       onClick={() => goToCatalogPage(safeCatalogPage + 1)}
                       disabled={safeCatalogPage >= totalCatalogPages}
-                      className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 border transition-all ${
-                        safeCatalogPage >= totalCatalogPages
+                      className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 border transition-all ${safeCatalogPage >= totalCatalogPages
                           ? 'bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed'
                           : 'bg-[#03300D] text-white border-[#03300D] hover:bg-[#054a15] shadow-sm'
-                      }`}
+                        }`}
                     >
                       <span>Suivant</span>
                       <span>→</span>
@@ -1650,6 +1977,233 @@ function App() {
                 </div>
               );
             })()}
+
+          </section>
+        </>
+      )}
+
+      {/* ==============================================================
+          PAGE DÉDIÉE : ENGINS EN VENTE (2 COLONNES PAR LIGNE & RESPONSIVE)
+         ============================================================== */}
+      {isSalePage && (
+        <>
+          <section className="relative pt-24 sm:pt-28 pb-10 sm:pb-14 hero-fullscreen-dark w-full">
+            <div className="absolute top-0 right-1/4 w-72 h-72 bg-[#81B39D]/15 rounded-full blur-3xl pointer-events-none"></div>
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 text-white">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-2.5 max-w-2xl">
+                  <div className="flex items-center gap-2 text-xs text-slate-300 font-semibold">
+                    <a href="index.html" className="hover:text-[#81B39D] transition-colors flex items-center gap-1">
+                      <span>← Accueil</span>
+                    </a>
+                    <span className="text-slate-500">/</span>
+                    <span className="text-[#81B39D] font-bold">Engins en vente</span>
+                  </div>
+                  <span className="text-[10px] sm:text-xs font-extrabold uppercase tracking-widest text-[#011406] bg-[#81B39D] px-3.5 py-1 rounded-full inline-block shadow-sm">
+                    EN VENTE • MATÉRIEL LOURD BTP & POIDS LOURDS
+                  </span>
+                  <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black tracking-tight font-display leading-tight">
+                    Engins en Vente Directe
+                  </h1>
+                  <p className="text-slate-300 text-xs sm:text-base leading-relaxed">
+                    Pelles hydrauliques, chargeuses, bulldozers, camions bennes et tracteurs routiers disponibles à l'acquisition à Abidjan. Tarifs en Francs CFA.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap sm:flex-col gap-2.5 sm:items-end">
+                  <div className="bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl px-4 py-2.5 flex items-center gap-3">
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+                    <div>
+                      <div className="text-xs font-black text-white">{saleMachines.length} Engin(s) en vente</div>
+                      <div className="text-[10px] text-[#81B39D]">Inspection possible à Angré Djorobité</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section id="engins-vente" className="py-8 sm:py-12 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full min-w-0">
+
+            {/* Barre de Recherche & Filtres par Type */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 w-full min-w-0">
+              <div className="w-full md:max-w-md relative">
+                <input
+                  type="text"
+                  placeholder="Rechercher un engin (ex: SDLG, XCMG, Pelle, HOWO)..."
+                  value={saleSearchQuery}
+                  onChange={(e) => setSaleSearchQuery(e.target.value)}
+                  className="w-full pl-10 pr-9 py-3 rounded-2xl bg-white border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#81B39D] shadow-sm"
+                />
+                <svg className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 absolute left-3.5 top-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+                {saleSearchQuery && (
+                  <button
+                    onClick={() => setSaleSearchQuery('')}
+                    className="absolute right-3 top-3 text-slate-400 hover:text-slate-700 text-sm font-bold px-1"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+
+              <div className="text-xs font-bold text-slate-600 bg-white border border-slate-200 px-3.5 py-2 rounded-xl shadow-sm self-start md:self-auto">
+                {saleMachines.length} engin(s) affiché(s)
+              </div>
+            </div>
+
+            <div className="w-full min-w-0 mb-6 sm:mb-8">
+              <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
+                {[
+                  { label: 'Tous les engins en vente', val: 'all' },
+                  { label: 'Pelles Mécaniques', val: 'Pelle' },
+                  { label: 'Chargeuses', val: 'Chargeuse' },
+                  { label: 'Bulldozers', val: 'Bulldozer' },
+                  { label: 'Poids Lourds & Tracteurs', val: 'Poids Lourd' },
+                  { label: 'Chariots', val: 'Manutention' }
+                ].map(f => (
+                  <button
+                    key={f.val}
+                    onClick={() => setSelectedSaleType(f.val)}
+                    className={`px-4 py-2 rounded-full text-[11px] sm:text-xs font-black whitespace-nowrap flex-shrink-0 transition-all ${selectedSaleType === f.val
+                      ? 'bg-[#03300D] text-white shadow-md'
+                      : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+                      }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Grille des Engins en Vente : STRICTEMENT 2 COLONNES PAR LIGNE & RESPONSIVE */}
+            {loading ? (
+              <div className="grid grid-cols-2 md:grid-cols-2 gap-2.5 sm:gap-6 lg:gap-8">
+                {[1, 2, 3, 4].map(n => (
+                  <div key={n} className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200 animate-pulse h-64"></div>
+                ))}
+              </div>
+            ) : saleMachines.length === 0 ? (
+              <div className="bg-white rounded-3xl border border-slate-200 p-10 sm:p-16 text-center space-y-4 shadow-sm">
+                <div className="w-16 h-16 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                  <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>
+                </div>
+                <h3 className="text-lg font-black text-[#03300D] font-display">Aucun engin en vente ne correspond à ce filtre</h3>
+                <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
+                  Réinitialisez vos filtres ou contactez-nous directement sur WhatsApp pour connaître nos arrivages d'engins neufs et d'occasion.
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                  {(selectedSaleType !== 'all' || saleSearchQuery) && (
+                    <button
+                      onClick={() => { setSelectedSaleType('all'); setSaleSearchQuery(''); }}
+                      className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#03300D] text-xs font-black"
+                    >
+                      Afficher tous les engins
+                    </button>
+                  )}
+                  <a
+                    href={`https://api.whatsapp.com/send?phone=${WHATSAPP_PHONE}&text=${encodeURIComponent('Bonjour MAXI PLUS SARL, je souhaite connaître vos engins disponibles à la vente.')}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-5 py-2.5 rounded-xl btn-primary-mint text-xs font-black shadow-md"
+                  >
+                    Contacter sur WhatsApp
+                  </a>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 md:grid-cols-2 gap-2.5 sm:gap-6 lg:gap-8 w-full">
+                {saleMachines.map(mach => {
+                  const salePrice = parseInt(mach.sale_price) || 0;
+                  const waBuyMsg = `Bonjour MAXI PLUS SARL, je suis intéressé par l'achat de l'engin : ${mach.name} (${mach.brand} ${mach.model || ''}) affiché à ${salePrice > 0 ? formatFCFA(salePrice) : 'Sur devis'}.`;
+
+                  return (
+                    <div
+                      key={mach.id}
+                      className="catalog-card-2col rounded-2xl sm:rounded-3xl overflow-hidden flex flex-col justify-between shadow-sm hover:shadow-2xl transition-all group min-w-0 bg-white border border-slate-200"
+                    >
+                      {/* Bandeau supérieur "EN VENTE" au-dessus */}
+                      <div className="bg-gradient-to-r from-[#03300D] to-[#064d16] px-2.5 sm:px-5 py-1.5 sm:py-2 flex items-center justify-between gap-2 text-white">
+                        <span className="inline-flex items-center gap-1 sm:gap-1.5 text-[9px] sm:text-xs font-black uppercase tracking-wider text-[#81B39D]">
+                          <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                          <span>EN VENTE</span>
+                        </span>
+                        <span className="text-[8px] sm:text-[10px] font-bold bg-white/15 px-2 py-0.5 rounded-full truncate">
+                          {mach.brand} {mach.model}
+                        </span>
+                      </div>
+
+                      {/* Image Engin */}
+                      <div className="relative aspect-[4/3] sm:aspect-[16/10] bg-gradient-to-br from-[#0a2e16] to-[#03300D] overflow-hidden p-2.5 sm:p-6 flex items-center justify-center">
+                        <img
+                          src={mach.image}
+                          alt={mach.name}
+                          className="w-full h-full object-contain transition-transform duration-500 group-hover:scale-105"
+                          onError={(e) => { e.target.src = 'assets/images/machine_excavator.svg'; }}
+                        />
+                        {(mach.for_rent === 1 || mach.for_rent === true) && (
+                          <div className="absolute bottom-1.5 right-1.5 sm:bottom-3 sm:right-3 bg-white/90 backdrop-blur-sm text-[#03300D] text-[8px] sm:text-[10px] font-black px-2 py-0.5 rounded-full shadow-sm">
+                            Aussi en location
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Contenu & Prix de Vente */}
+                      <div className="p-2.5 sm:p-6 flex-1 flex flex-col justify-between space-y-2.5 sm:space-y-4">
+                        <div className="min-w-0">
+                          <div className="text-[9px] sm:text-xs font-extrabold text-[#81B39D] uppercase tracking-wider truncate">
+                            {mach.type}
+                          </div>
+                          <h3 className="text-xs sm:text-xl font-black text-[#03300D] font-display mt-0.5 sm:mt-1 line-clamp-2 leading-snug min-h-[2rem] sm:min-h-0">
+                            {mach.name}
+                          </h3>
+                          <p className="hidden sm:block text-slate-500 text-xs mt-2 line-clamp-2 leading-relaxed">
+                            {mach.specs}
+                          </p>
+                        </div>
+
+                        <div className="bg-emerald-50/70 rounded-xl sm:rounded-2xl p-2 sm:p-4 border border-emerald-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                          <div>
+                            <div className="text-[8px] sm:text-[10px] text-emerald-800 font-bold uppercase tracking-wider">Prix de vente TTC</div>
+                            <div className="text-xs sm:text-xl font-black text-[#03300D]">
+                              {salePrice > 0 ? formatFCFA(salePrice) : 'Sur devis'}
+                            </div>
+                          </div>
+                          {mach.price_day > 0 && (mach.for_rent === 1 || mach.for_rent === true) && (
+                            <div className="hidden sm:block text-right text-[10px] text-slate-500 border-l border-emerald-200 pl-3">
+                              <div>Option Location</div>
+                              <div className="font-bold text-slate-700">{formatFCFA(mach.price_day)} / j</div>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-1.5 sm:gap-2.5">
+                          <a
+                            href={`https://api.whatsapp.com/send?phone=${WHATSAPP_PHONE}&text=${encodeURIComponent(waBuyMsg)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-2 sm:p-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-all flex-shrink-0"
+                            title="Demander info achat sur WhatsApp (+225 07 09 36 50 23)"
+                          >
+                            <svg className="w-4 h-4 sm:w-5 sm:h-5 fill-current" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>
+                          </a>
+                          <button
+                            onClick={() => setBuyingMachine(mach)}
+                            className="flex-1 py-2 sm:py-3 px-2.5 sm:px-4 rounded-xl btn-primary-mint text-[#03300D] font-black text-[10px] sm:text-xs shadow-md flex items-center justify-center gap-1.5 transition-all"
+                          >
+                            <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+                            </svg>
+                            <span>Acheter / Devis</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
           </section>
         </>
@@ -1710,7 +2264,8 @@ function App() {
             <ul className="space-y-2.5 text-xs text-slate-600 font-medium">
               <li><a href="index.html#accueil" className="hover:text-[#03300D]">Accueil</a></li>
               <li><a href="index.html#services" className="hover:text-[#03300D]">Nos Services</a></li>
-              <li><a href="index.html#engins-location" className="hover:text-[#03300D]">Engins & Tracteurs</a></li>
+              <li><a href="engins-en-vente.html" className="hover:text-[#03300D] font-bold text-[#03300D]">Engins en Vente</a></li>
+              <li><a href="index.html#engins-location" className="hover:text-[#03300D]">Engins en Location</a></li>
               <li><a href="pieces.html" className="hover:text-[#03300D] font-bold text-[#03300D]">Nos Pièces (Catalogue)</a></li>
               <li><a href="admin.html" className="text-[#81B39D] font-bold hover:underline">Espace Administrateur</a></li>
             </ul>
@@ -1996,6 +2551,92 @@ function App() {
         </div>
       )}
 
+      {/* MODAL ACHAT ENGIN EN VENTE */}
+      {buyingMachine && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-up">
+          <div className="w-full max-w-xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
+
+            <div className="p-6 bg-[#03300D] text-white flex items-center justify-between">
+              <div>
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#011406] bg-[#81B39D] px-2.5 py-0.5 rounded">
+                  EN VENTE • DEMANDE D'ACQUISITION
+                </span>
+                <h3 className="text-lg font-extrabold font-display mt-1.5">{buyingMachine.name}</h3>
+                <div className="text-xs text-slate-300">{buyingMachine.brand} • {buyingMachine.model}</div>
+              </div>
+              <button
+                onClick={() => setBuyingMachine(null)}
+                className="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-white/10"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleMachinePurchase} className="p-6 space-y-4 text-xs">
+              <div className="bg-emerald-50 p-4 rounded-2xl border border-emerald-200 flex items-center justify-between">
+                <span className="font-bold text-emerald-900">Prix de vente TTC :</span>
+                <span className="text-lg font-black text-[#03300D]">
+                  {(parseInt(buyingMachine.sale_price) || 0) > 0 ? formatFCFA(buyingMachine.sale_price) : 'Sur devis'}
+                </span>
+              </div>
+
+              <div className="space-y-3">
+                <input
+                  type="text"
+                  required
+                  placeholder="Nom ou Entreprise *"
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 outline-none"
+                />
+                <div className="grid grid-cols-2 gap-3">
+                  <input
+                    type="tel"
+                    required
+                    placeholder="Téléphone / WhatsApp *"
+                    value={customerPhone}
+                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 outline-none"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Ville / Chantier *"
+                    value={customerCity}
+                    onChange={(e) => setCustomerCity(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 outline-none"
+                  />
+                </div>
+                <textarea
+                  rows="2"
+                  placeholder="Précisions (visite dépôt, demande facture proforma, livraison...)"
+                  value={orderNotes}
+                  onChange={(e) => setOrderNotes(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 outline-none resize-none"
+                ></textarea>
+              </div>
+
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setBuyingMachine(null)}
+                  className="flex-1 py-3 rounded-xl bg-slate-100 text-slate-700 font-bold"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingOrder}
+                  className="flex-1 py-3 rounded-xl btn-primary-mint font-black shadow-md"
+                >
+                  {isSubmittingOrder ? 'Validation...' : 'Confirmer la Demande d\'Achat'}
+                </button>
+              </div>
+            </form>
+
+          </div>
+        </div>
+      )}
+
       {/* MODAL SUCCÈS COMMANDE & NOTIFICATION WHATSAPP DIRECTE */}
       {orderSuccess && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-fade-up">
@@ -2006,7 +2647,7 @@ function App() {
 
             <div>
               <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 bg-emerald-100 px-3 py-1 rounded-full">
-                {orderSuccess.isRental ? 'RÉSERVATION LOCATION ENREGISTRÉE' : 'COMMANDE PIÈCES ENREGISTRÉE'}
+                {orderSuccess.isSale ? 'DEMANDE D\'ACHAT ENGIN ENREGISTRÉE' : (orderSuccess.isRental ? 'RÉSERVATION LOCATION ENREGISTRÉE' : 'COMMANDE PIÈCES ENREGISTRÉE')}
               </span>
               <h3 className="text-2xl font-black text-[#03300D] font-display mt-2">Dossier Validé avec Succès !</h3>
             </div>
@@ -2036,7 +2677,7 @@ function App() {
                 rel="noopener noreferrer"
                 className="w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center justify-center gap-2 shadow-lg transition-all animate-pulse"
               >
-                <svg className="w-5 h-5 fill-current flex-shrink-0" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>
+                <svg className="w-5 h-5 fill-current flex-shrink-0" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z" /></svg>
                 <span>Envoyer le message WhatsApp (+225 07 09 36 50 23)</span>
               </a>
             )}
@@ -2061,7 +2702,7 @@ function App() {
           title="Discuter directement sur WhatsApp avec le service commercial (+225 07 09 36 50 23)"
         >
           <div className="relative">
-            <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>
+            <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z" /></svg>
             <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-400 border border-emerald-800"></span>
           </div>
           <span className="hidden sm:inline">WhatsApp Express (+225 07 09 36 50 23)</span>
@@ -2073,29 +2714,26 @@ function App() {
       <nav aria-label="Navigation mobile" className="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#011406]/95 backdrop-blur-lg border-t border-[#81B39D]/30 py-2 px-3 flex items-center justify-around shadow-2xl">
         <button
           onClick={() => navigateTo('home')}
-          className={`flex flex-col items-center gap-1 text-[10px] font-bold ${
-            !isPiecesPage && currentPage === 'home' ? 'text-[#81B39D]' : 'text-slate-400'
-          }`}
+          className={`flex flex-col items-center gap-1 text-[10px] font-bold ${!isPiecesPage && !isSalePage && currentPage === 'home' ? 'text-[#81B39D]' : 'text-slate-400'
+            }`}
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg>
           <span>Accueil</span>
         </button>
 
-        <button
-          onClick={() => navigateTo('rental')}
-          className={`flex flex-col items-center gap-1 text-[10px] font-bold ${
-            !isPiecesPage && currentPage === 'rental' ? 'text-[#81B39D]' : 'text-slate-400'
-          }`}
+        <a
+          href="engins-en-vente.html"
+          className={`flex flex-col items-center gap-1 text-[10px] font-bold ${isSalePage || currentPage === 'sale' ? 'text-[#81B39D]' : 'text-slate-400'
+            }`}
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>
-          <span>Location</span>
-        </button>
+          <span>En vente</span>
+        </a>
 
         <a
           href="pieces.html"
-          className={`flex flex-col items-center gap-1 text-[10px] font-bold ${
-            isPiecesPage || currentPage === 'products' ? 'text-[#81B39D]' : 'text-slate-400'
-          }`}
+          className={`flex flex-col items-center gap-1 text-[10px] font-bold ${isPiecesPage || currentPage === 'products' ? 'text-[#81B39D]' : 'text-slate-400'
+            }`}
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
           <span>Pièces</span>
@@ -2122,7 +2760,7 @@ function App() {
           rel="noopener noreferrer"
           className="flex flex-col items-center gap-1 text-[10px] font-black text-emerald-400"
         >
-          <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>
+          <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z" /></svg>
           <span>WhatsApp</span>
         </a>
       </nav>

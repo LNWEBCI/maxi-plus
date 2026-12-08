@@ -144,6 +144,9 @@
         model: "E6211F",
         price_day: 220000,
         price_month: 4800000,
+        sale_price: 48500000,
+        for_rent: 1,
+        for_sale: 1,
         specs: "Poids: 21.2 T | Godet: 1.0 m³ | Moteur: DDE Deutz 123 kW | Climatisation | Chenilles renforcées",
         status: "Disponible",
         image: "assets/images/machine_excavator.svg",
@@ -158,6 +161,9 @@
         model: "ZL50GN",
         price_day: 180000,
         price_month: 3900000,
+        sale_price: 36000000,
+        for_rent: 1,
+        for_sale: 1,
         specs: "Capacité godet: 3.0 m³ | Charge utile: 5000 kg | Moteur Weichai 162 kW | Confort cabine ROPS/FOPS",
         status: "Disponible",
         image: "assets/images/machine_loader.svg",
@@ -172,6 +178,9 @@
         model: "SD16",
         price_day: 260000,
         price_month: 5500000,
+        sale_price: 54000000,
+        for_rent: 1,
+        for_sale: 0,
         specs: "Lame droite orientable 4.5 m³ | Ripper arrière 3 dents | Moteur Shangchai 120 kW",
         status: "En location",
         image: "assets/images/machine_bulldozer.svg",
@@ -186,6 +195,9 @@
         model: "HOWO 371",
         price_day: 150000,
         price_month: 3200000,
+        sale_price: 42000000,
+        for_rent: 1,
+        for_sale: 1,
         specs: "Charge max: 30T | Benne renforcée roche 20m³ | Ponts doubles réducteurs | Idéal carrière & terrassement",
         status: "Disponible",
         image: "assets/images/machine_dump_truck.svg",
@@ -200,6 +212,9 @@
         model: "F3000",
         price_day: 290000,
         price_month: 6200000,
+        sale_price: 58000000,
+        for_rent: 1,
+        for_sale: 0,
         specs: "Puissance 420 ch | Remorque surbaissée 60T 3 essieux | Transfert de pelles et bulldozers sur chantiers",
         status: "Disponible",
         image: "assets/images/machine_tractor_truck.svg",
@@ -214,6 +229,9 @@
         model: "CPCD35",
         price_day: 65000,
         price_month: 1400000,
+        sale_price: 16500000,
+        for_rent: 1,
+        for_sale: 0,
         specs: "Capacité: 3500 kg | Hauteur mât triplex: 4.8m | Déplacement latéral des fourches | Pneus pleins souples",
         status: "En maintenance",
         image: "assets/images/machine_forklift.svg",
@@ -221,74 +239,7 @@
         created_at: "2026-11-23 00:23:03"
       }
     ],
-    orders: [
-      {
-        id: 1,
-        order_ref: "CMD-2026-001",
-        customer_name: "Entreprise Ivoirienne de Terrassement (EIT)",
-        customer_phone: "+225 07 45 88 12 34",
-        customer_email: "contact@eit-ci.com",
-        customer_city: "Abidjan - Yopougon Zone Industrielle",
-        type: "Vente Pièces",
-        items_json: JSON.stringify([
-          { name: "Filtre à Huile Moteur SDLG / Weichai WD615", quantity: 4, price: 25000 },
-          { name: "Dents de Godet Pelle 20T SDLG", quantity: 10, price: 18500 },
-          { name: "Flexible Hydraulique 4 Nappes", quantity: 2, price: 45000 }
-        ]),
-        total_amount: 375000,
-        status: "Confirmée",
-        notes: "Livraison urgente sur chantier 4ème Pont Yopougon.",
-        created_at: "2026-11-23 00:23:03"
-      },
-      {
-        id: 2,
-        order_ref: "CMD-2026-002",
-        customer_name: "BTP Génie Civil Kouassi & Frères",
-        customer_phone: "+225 05 12 33 44 55",
-        customer_email: "kouassi.btp@gmail.com",
-        customer_city: "San-Pedro",
-        type: "Location Engin",
-        items_json: JSON.stringify([
-          { name: "Pelle Hydraulique SDLG E6210F (21 Tonnes)", duration: "15 jours", rate_day: 220000 }
-        ]),
-        total_amount: 3300000,
-        status: "En cours de livraison / En location",
-        notes: "Location avec chauffeur opérateur qualifié pour aménagement portuaire.",
-        created_at: "2026-11-23 00:23:03"
-      },
-      {
-        id: 4,
-        order_ref: "CMD-2026-8D933",
-        customer_name: "N'guessan",
-        customer_phone: "0758951226",
-        customer_email: "",
-        customer_city: "Abidjan",
-        type: "Vente Pièces",
-        items_json: JSON.stringify([
-          { id: 8, name: "Phare de Travail LED Chantier 48W 24V Étanche", ref: "ELEC-LED-48W", price: 18000, quantity: 1, total: 18000 }
-        ]),
-        total_amount: 18000,
-        status: "En attente",
-        notes: "je veux valider la commande de cette pièce",
-        created_at: "2026-11-24 00:47:51"
-      },
-      {
-        id: 5,
-        order_ref: "CMD-2026-6E961",
-        customer_name: "LNWEB",
-        customer_phone: "0595356928",
-        customer_email: "",
-        customer_city: "Abidjan",
-        type: "Location Engin",
-        items_json: JSON.stringify([
-          { machine_id: 1, name: "Pelle Hydraulique SDLG E6210F (21 Tonnes)", type: "Pelle Mécanique", brand: "SDLG", duration: "3 Jour(s)", rate: 220000, total: 660000 }
-        ]),
-        total_amount: 660000,
-        status: "En attente",
-        notes: "Location: Pelle Hydraulique SDLG E6210F (21 Tonnes). Chantier: Abidjan.",
-        created_at: "2026-11-24 01:43:35"
-      }
-    ],
+    orders: [],
     settings: {
       hero_title: {
         key_name: "hero_title",
@@ -374,10 +325,25 @@
       if (stored) {
         const parsed = JSON.parse(stored);
         if (parsed.products && parsed.machines && parsed.categories && parsed.settings) {
+          let dirty = false;
           if (!Array.isArray(parsed.brands)) {
             parsed.brands = JSON.parse(JSON.stringify(INITIAL_DATA.brands));
-            saveDatabase(parsed);
+            dirty = true;
           }
+          parsed.machines = parsed.machines.map(m => {
+            if (m.for_sale === undefined || m.for_rent === undefined || m.sale_price === undefined) {
+              dirty = true;
+              const def = INITIAL_DATA.machines.find(im => im.id == m.id);
+              return {
+                ...m,
+                for_rent: m.for_rent !== undefined ? m.for_rent : 1,
+                for_sale: m.for_sale !== undefined ? m.for_sale : (def ? def.for_sale : 0),
+                sale_price: m.sale_price !== undefined ? m.sale_price : (def ? def.sale_price : 0)
+              };
+            }
+            return m;
+          });
+          if (dirty) saveDatabase(parsed);
           return parsed;
         }
       }
@@ -461,19 +427,347 @@
     });
   }
 
-  // Interception universelle de fetch() pour simuler les endpoints PHP
+  // Helper Supabase Full-Stack REST
+  function isSupabaseEnabled() {
+    const cfg = window.SUPABASE_CONFIG;
+    return !!(cfg && cfg.url && cfg.publishableKey && cfg.url.startsWith('https://'));
+  }
+
+  async function sbRequest(path, method = 'GET', payload = null, extraHeaders = {}) {
+    const cfg = window.SUPABASE_CONFIG;
+    const auth = getStoredAuth();
+    const bearer = auth?.access_token || cfg.publishableKey;
+    const headers = {
+      'apikey': cfg.publishableKey,
+      'Authorization': `Bearer ${bearer}`,
+      'Content-Type': 'application/json',
+      ...extraHeaders
+    };
+    const res = await nativeFetch(`${cfg.url}/rest/v1/${path}`, {
+      method,
+      headers,
+      body: payload ? JSON.stringify(payload) : undefined
+    });
+    const text = await res.text();
+    let parsed = null;
+    try { parsed = text ? JSON.parse(text) : null; } catch (e) { parsed = text; }
+    if (!res.ok) {
+      throw new Error(parsed?.message || parsed?.error_description || `Erreur Supabase (${res.status})`);
+    }
+    return parsed;
+  }
+
+  async function handleSupabaseApi(urlStr, method, options) {
+    const [pathPart, queryPart] = urlStr.split('?');
+    const params = new URLSearchParams(queryPart || '');
+    const cfg = window.SUPABASE_CONFIG;
+
+    let body = null;
+    if (options.body) {
+      if (typeof options.body === 'string') {
+        try { body = JSON.parse(options.body); } catch (e) { body = options.body; }
+      } else {
+        body = options.body;
+      }
+    }
+
+    const jsonResponse = (data, status = 200) => {
+      return new Response(JSON.stringify(data), {
+        status,
+        headers: { 'Content-Type': 'application/json; charset=utf-8' }
+      });
+    };
+
+    try {
+      // 1. products.php -> tables products & categories
+      if (pathPart.endsWith('products.php')) {
+        if (method === 'GET') {
+          const id = params.get('id');
+          const [prods, cats] = await Promise.all([
+            sbRequest(id ? `products?id=eq.${id}&select=*` : 'products?select=*&order=id.desc'),
+            sbRequest('categories?select=*&order=id.asc')
+          ]);
+          if (id) {
+            if (!prods?.length) return jsonResponse({ error: 'Produit introuvable' }, 404);
+            const catObj = cats.find(c => c.id == prods[0].category_id);
+            return jsonResponse({ ...prods[0], category_name: catObj?.name || '' });
+          }
+          const enriched = (prods || []).map(p => ({
+            ...p,
+            category_name: cats.find(c => c.id == p.category_id)?.name || ''
+          }));
+          return jsonResponse({ success: true, products: enriched, categories: cats || [] });
+        }
+        if (method === 'POST') {
+          const created = await sbRequest('products', 'POST', {
+            name: body.name || 'Nouvelle Pièce',
+            ref: body.ref || `REF-${Date.now()}`,
+            category_id: parseInt(body.category_id) || 1,
+            brand: body.brand || '',
+            price: parseInt(body.price) || 0,
+            stock: parseInt(body.stock) || 0,
+            description: body.description || '',
+            image: body.image || 'assets/images/part_filter_oil.svg',
+            featured: body.featured ? 1 : 0
+          }, { 'Prefer': 'return=representation' });
+          return jsonResponse({ success: true, message: 'Pièce ajoutée au catalogue !', id: created?.[0]?.id });
+        }
+        if (method === 'PUT') {
+          const updateData = {};
+          ['name', 'ref', 'brand', 'description', 'image'].forEach(k => { if (body[k] !== undefined) updateData[k] = body[k]; });
+          ['category_id', 'price', 'stock'].forEach(k => { if (body[k] !== undefined) updateData[k] = parseInt(body[k]) || 0; });
+          if (body.featured !== undefined) updateData.featured = body.featured ? 1 : 0;
+          await sbRequest(`products?id=eq.${body.id}`, 'PATCH', updateData);
+          return jsonResponse({ success: true, message: 'Pièce modifiée avec succès !' });
+        }
+        if (method === 'DELETE') {
+          const id = params.get('id');
+          await sbRequest(`products?id=eq.${id}`, 'DELETE');
+          return jsonResponse({ success: true, message: 'Pièce supprimée avec succès !' });
+        }
+      }
+
+      // 2. machines.php -> table machines
+      if (pathPart.endsWith('machines.php')) {
+        if (method === 'GET') {
+          const id = params.get('id');
+          const forSale = params.get('for_sale');
+          const forRent = params.get('for_rent');
+          if (id) {
+            const rows = await sbRequest(`machines?id=eq.${id}&select=*`);
+            if (!rows?.length) return jsonResponse({ error: 'Engin introuvable' }, 404);
+            return jsonResponse(rows[0]);
+          }
+          let q = 'machines?select=*&order=id.desc';
+          if (forSale === '1' || forSale === 'true') q += '&for_sale=eq.1';
+          if (forRent === '1' || forRent === 'true') q += '&for_rent=eq.1';
+          const list = await sbRequest(q);
+          return jsonResponse({ success: true, machines: list || [] });
+        }
+        if (method === 'POST') {
+          const created = await sbRequest('machines', 'POST', {
+            name: body.name || 'Nouvel Engin',
+            type: body.type || 'Pelle Mécanique',
+            brand: body.brand || 'SDLG',
+            model: body.model || '',
+            price_day: parseInt(body.price_day) || 0,
+            price_month: parseInt(body.price_month) || 0,
+            sale_price: parseInt(body.sale_price) || 0,
+            for_rent: body.for_rent !== undefined ? (body.for_rent ? 1 : 0) : 1,
+            for_sale: body.for_sale !== undefined ? (body.for_sale ? 1 : 0) : 0,
+            specs: body.specs || '',
+            status: body.status || 'Disponible',
+            image: body.image || 'assets/images/machine_excavator.svg',
+            featured: body.featured ? 1 : 0
+          }, { 'Prefer': 'return=representation' });
+          return jsonResponse({ success: true, message: 'Engin enregistré avec succès !', id: created?.[0]?.id });
+        }
+        if (method === 'PUT') {
+          let updateData = {};
+          if (body.status_only) {
+            updateData = { status: body.status };
+          } else if (body.sale_only_toggle) {
+            updateData = { for_sale: body.for_sale ? 1 : 0 };
+            if (body.sale_price !== undefined) updateData.sale_price = parseInt(body.sale_price) || 0;
+          } else {
+            ['name', 'type', 'brand', 'model', 'specs', 'status', 'image'].forEach(k => { if (body[k] !== undefined) updateData[k] = body[k]; });
+            ['price_day', 'price_month', 'sale_price'].forEach(k => { if (body[k] !== undefined) updateData[k] = parseInt(body[k]) || 0; });
+            ['for_rent', 'for_sale', 'featured'].forEach(k => { if (body[k] !== undefined) updateData[k] = body[k] ? 1 : 0; });
+          }
+          await sbRequest(`machines?id=eq.${body.id}`, 'PATCH', updateData);
+          return jsonResponse({ success: true, message: 'Engin mis à jour avec succès !' });
+        }
+        if (method === 'DELETE') {
+          const id = params.get('id');
+          await sbRequest(`machines?id=eq.${id}`, 'DELETE');
+          return jsonResponse({ success: true, message: 'Engin supprimé du parc !' });
+        }
+      }
+
+      // 3. orders.php -> table orders
+      if (pathPart.endsWith('orders.php')) {
+        if (method === 'GET') {
+          const [ords, prods, machs] = await Promise.all([
+            sbRequest('orders?select=*&order=id.desc'),
+            sbRequest('products?select=id'),
+            sbRequest('machines?select=id,status')
+          ]);
+          const formatted = (ords || []).map(o => {
+            let items = [];
+            try { items = typeof o.items_json === 'string' ? JSON.parse(o.items_json) : (o.items_json || []); } catch (e) {}
+            return { ...o, items };
+          });
+          const totalRevenue = formatted.filter(o => o.status !== 'Annulée').reduce((s, o) => s + (parseInt(o.total_amount) || 0), 0);
+          return jsonResponse({
+            success: true,
+            orders: formatted,
+            stats: {
+              total_revenue: totalRevenue,
+              orders_count: formatted.length,
+              pending_count: formatted.filter(o => o.status === 'En attente').length,
+              products_count: (prods || []).length,
+              machines_available: (machs || []).filter(m => m.status === 'Disponible').length,
+              machines_rented: (machs || []).filter(m => m.status === 'En location').length
+            }
+          });
+        }
+        if (method === 'POST') {
+          const randomRef = 'CMD-2026-' + Math.random().toString(36).substring(2, 7).toUpperCase();
+          const created = await sbRequest('orders', 'POST', {
+            order_ref: randomRef,
+            customer_name: body.customer_name || 'Client',
+            customer_phone: body.customer_phone || '',
+            customer_email: body.customer_email || '',
+            customer_city: body.customer_city || 'Abidjan',
+            type: body.type || 'Vente Pièces',
+            items_json: Array.isArray(body.items) ? body.items : [],
+            total_amount: parseInt(body.total_amount) || 0,
+            status: 'En attente',
+            notes: body.notes || ''
+          }, { 'Prefer': 'return=representation' });
+          return jsonResponse({
+            success: true,
+            order_ref: randomRef,
+            id: created?.[0]?.id,
+            message: 'Votre commande a été transmise à notre service commercial MAXI PLUS !'
+          });
+        }
+        if (method === 'PUT') {
+          await sbRequest(`orders?id=eq.${body.id}`, 'PATCH', { status: body.status });
+          return jsonResponse({ success: true, message: `Statut mis à jour : ${body.status}` });
+        }
+        if (method === 'DELETE') {
+          const id = params.get('id');
+          await sbRequest(`orders?id=eq.${id}`, 'DELETE');
+          return jsonResponse({ success: true, message: 'Commande supprimée avec succès !' });
+        }
+      }
+
+      // 4. brands.php -> table brands
+      if (pathPart.endsWith('brands.php')) {
+        if (method === 'GET') {
+          const rows = await sbRequest('brands?select=*&order=id.asc');
+          return jsonResponse({ success: true, brands: rows || [] });
+        }
+        if (method === 'POST') {
+          const created = await sbRequest('brands', 'POST', {
+            name: (body.name || 'NOUVELLE MARQUE').trim(),
+            description: (body.description || 'Pièces & Engins BTP').trim(),
+            icon: body.icon || '⚙️',
+            image: body.image || '',
+            active: body.active !== undefined ? (body.active ? 1 : 0) : 1
+          }, { 'Prefer': 'return=representation' });
+          return jsonResponse({ success: true, message: 'Marque ajoutée avec succès !', id: created?.[0]?.id, brand: created?.[0] });
+        }
+        if (method === 'PUT') {
+          const updateData = {};
+          if (body.name !== undefined) updateData.name = body.name.trim();
+          if (body.description !== undefined) updateData.description = body.description.trim();
+          if (body.icon !== undefined) updateData.icon = body.icon;
+          if (body.image !== undefined) updateData.image = body.image;
+          if (body.active !== undefined) updateData.active = body.active ? 1 : 0;
+          await sbRequest(`brands?id=eq.${body.id}`, 'PATCH', updateData);
+          return jsonResponse({ success: true, message: 'Marque modifiée avec succès !' });
+        }
+        if (method === 'DELETE') {
+          const id = params.get('id');
+          await sbRequest(`brands?id=eq.${id}`, 'DELETE');
+          return jsonResponse({ success: true, message: 'Marque supprimée avec succès !' });
+        }
+      }
+
+      // 5. site_settings.php -> table site_settings
+      if (pathPart.endsWith('site_settings.php')) {
+        if (method === 'GET') {
+          const rows = await sbRequest('site_settings?select=*');
+          const map = {};
+          (rows || []).forEach(r => { map[r.key_name] = r; });
+          return jsonResponse({ success: true, settings: map });
+        }
+        if (method === 'POST') {
+          const key = body.key_name;
+          if (!key) return jsonResponse({ error: 'Clé requise' }, 400);
+          await sbRequest('site_settings?on_conflict=key_name', 'POST', {
+            key_name: key,
+            value_text: body.value_text || '',
+            image_url: body.image_url || '',
+            description: body.description || '',
+            updated_at: new Date().toISOString()
+          }, { 'Prefer': 'resolution=merge-duplicates' });
+          return jsonResponse({ success: true, message: 'Image / Contenu du site mis à jour avec succès !' });
+        }
+      }
+
+      // 6. auth.php
+      if (pathPart.endsWith('auth.php')) {
+        const action = params.get('action');
+        if (method === 'GET' && action === 'check') {
+          const session = getStoredAuth();
+          return jsonResponse({ authenticated: session.isAuth, user: session.user });
+        }
+        if (method === 'POST' && action === 'login') {
+          const email = (body.email || '').trim().toLowerCase();
+          const pwd = (body.password || '').trim();
+          // Tentative Auth Supabase réelle, avec repli sur compte admin configuré si Auth non créé
+          try {
+            const authRes = await nativeFetch(`${cfg.url}/auth/v1/token?grant_type=password`, {
+              method: 'POST',
+              headers: { 'apikey': cfg.publishableKey, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email, password: pwd })
+            });
+            if (authRes.ok) {
+              const authJson = await authRes.json();
+              const user = { id: authJson.user?.id || 1, name: 'Administrateur MAXI PLUS', email, role: 'admin', access_token: authJson.access_token };
+              localStorage.setItem(AUTH_KEY, JSON.stringify({ isAuth: true, user, access_token: authJson.access_token }));
+              return jsonResponse({ success: true, user, message: 'Connexion Supabase réussie.' });
+            }
+          } catch (e) {}
+          if (email === 'admin@maxiplus.ci' && pwd === 'admin123') {
+            const user = { id: 1, name: 'Administrateur MAXI PLUS', email: 'admin@maxiplus.ci', role: 'admin' };
+            setStoredAuth(user);
+            return jsonResponse({ success: true, user, message: 'Connexion réussie.' });
+          }
+          return jsonResponse({ success: false, error: 'Identifiants invalides' }, 401);
+        }
+        if (method === 'POST' && action === 'logout') {
+          clearStoredAuth();
+          return jsonResponse({ success: true, message: 'Déconnexion réussie.' });
+        }
+      }
+
+      // 7. upload.php -> Storage Base64 ou Supabase Storage
+      if (pathPart.endsWith('upload.php')) {
+        if (method === 'POST') {
+          let file = body instanceof FormData ? body.get('image') : null;
+          if (file && file instanceof File) {
+            const dataUrl = await fileToDataUrl(file);
+            return jsonResponse({ success: true, url: dataUrl, message: 'Photo enregistrée avec succès !' });
+          }
+          return jsonResponse({ error: 'Aucun fichier valide' }, 400);
+        }
+      }
+    } catch (err) {
+      console.error('Supabase API Error, fallback local:', err);
+      return handleMockApi(urlStr, method, options);
+    }
+
+    return jsonResponse({ error: 'Endpoint non trouvé' }, 404);
+  }
+
+  // Interception universelle de fetch() pour router vers Supabase Full-Stack ou LocalStorage
   const nativeFetch = window.fetch.bind(window);
 
   window.fetch = async function (resource, options = {}) {
     const urlString = typeof resource === 'string' ? resource : (resource?.url || '');
     const method = (options.method || 'GET').toUpperCase();
 
-    // Vérifier si la requête cible un script de l'API PHP
     if (urlString.includes('api/')) {
+      if (isSupabaseEnabled()) {
+        return handleSupabaseApi(urlString, method, options);
+      }
       return handleMockApi(urlString, method, options);
     }
 
-    // Sinon passer à fetch standard
     return nativeFetch(resource, options);
   };
 
@@ -598,6 +892,8 @@
         const id = params.get('id');
         const status = params.get('status');
         const type = params.get('type');
+        const forSale = params.get('for_sale');
+        const forRent = params.get('for_rent');
 
         if (id) {
           const item = db.machines.find(m => m.id == id);
@@ -611,6 +907,12 @@
         }
         if (type && type !== 'all') {
           list = list.filter(m => m.type?.toLowerCase().includes(type.toLowerCase()));
+        }
+        if (forSale === '1' || forSale === 'true') {
+          list = list.filter(m => m.for_sale == 1 || m.for_sale === true);
+        }
+        if (forRent === '1' || forRent === 'true') {
+          list = list.filter(m => m.for_rent === undefined || m.for_rent == 1 || m.for_rent === true);
         }
 
         return jsonResponse({
@@ -629,6 +931,9 @@
           model: body.model || '',
           price_day: parseInt(body.price_day) || 0,
           price_month: parseInt(body.price_month) || 0,
+          sale_price: parseInt(body.sale_price) || 0,
+          for_rent: body.for_rent !== undefined ? (body.for_rent ? 1 : 0) : 1,
+          for_sale: body.for_sale !== undefined ? (body.for_sale ? 1 : 0) : 0,
           specs: body.specs || '',
           status: body.status || 'Disponible',
           image: body.image || 'assets/images/machine_excavator.svg',
@@ -637,7 +942,7 @@
         };
         db.machines.unshift(newMachine);
         saveDatabase(db);
-        return jsonResponse({ success: true, message: 'Engin ajouté au parc avec succès !', id: newId });
+        return jsonResponse({ success: true, message: 'Engin enregistré avec succès !', id: newId });
       }
 
       if (method === 'PUT') {
@@ -645,6 +950,11 @@
         if (idx >= 0) {
           if (body.status_only) {
             db.machines[idx].status = body.status;
+          } else if (body.sale_only_toggle) {
+            db.machines[idx].for_sale = body.for_sale ? 1 : 0;
+            if (body.sale_price !== undefined) {
+              db.machines[idx].sale_price = parseInt(body.sale_price) || 0;
+            }
           } else {
             db.machines[idx] = {
               ...db.machines[idx],
@@ -654,6 +964,9 @@
               model: body.model !== undefined ? body.model : db.machines[idx].model,
               price_day: body.price_day !== undefined ? parseInt(body.price_day) : db.machines[idx].price_day,
               price_month: body.price_month !== undefined ? parseInt(body.price_month) : db.machines[idx].price_month,
+              sale_price: body.sale_price !== undefined ? parseInt(body.sale_price) : (db.machines[idx].sale_price || 0),
+              for_rent: body.for_rent !== undefined ? (body.for_rent ? 1 : 0) : (db.machines[idx].for_rent !== undefined ? db.machines[idx].for_rent : 1),
+              for_sale: body.for_sale !== undefined ? (body.for_sale ? 1 : 0) : (db.machines[idx].for_sale || 0),
               specs: body.specs !== undefined ? body.specs : db.machines[idx].specs,
               status: body.status !== undefined ? body.status : db.machines[idx].status,
               image: body.image !== undefined ? body.image : db.machines[idx].image,

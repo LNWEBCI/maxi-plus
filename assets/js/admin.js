@@ -92,6 +92,9 @@ function AdminApp() {
     model: 'E6210F',
     price_day: 220000,
     price_month: 4800000,
+    sale_price: 45000000,
+    for_rent: 1,
+    for_sale: 0,
     specs: 'Poids: 21T | Godet: 1.0 m³ | Moteur: Weichai',
     status: 'Disponible',
     image: 'assets/images/machine_excavator.svg',
@@ -102,6 +105,7 @@ function AdminApp() {
   const [orderFilter, setOrderFilter] = useState('all');
   const [orderSearch, setOrderSearch] = useState('');
   const [productSearch, setProductSearch] = useState('');
+  const [saleSearch, setSaleSearch] = useState('');
   const [brandSearch, setBrandSearch] = useState('');
   const [globalSearch, setGlobalSearch] = useState('');
 
@@ -341,8 +345,35 @@ function AdminApp() {
       id: mach.id,
       refText: `${mach.brand} ${mach.model}`,
       client: mach.name,
-      amount: mach.price_day
+      amount: mach.for_sale && !mach.for_rent ? mach.sale_price : mach.price_day
     });
+  };
+
+  const handleToggleMachineSale = async (mach) => {
+    const nextForSale = (mach.for_sale == 1 || mach.for_sale === true) ? 0 : 1;
+    try {
+      const res = await fetch('../api/machines.php', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: mach.id,
+          for_sale: nextForSale,
+          sale_price: mach.sale_price || 0,
+          sale_only_toggle: true
+        })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setMachines(prev => prev.map(m => m.id === mach.id ? { ...m, for_sale: nextForSale } : m));
+        showToast(
+          nextForSale
+            ? `${mach.name} activé en vente (visible sur Engins en vente) !`
+            : `${mach.name} retiré de la liste Engins en vente.`
+        );
+      }
+    } catch (err) {
+      showToast('Erreur mise à jour statut vente', 'error');
+    }
   };
 
   const handleSaveBrand = async (e) => {
@@ -641,9 +672,18 @@ function AdminApp() {
                 id: 'machines',
                 label: 'Engins en Location',
                 desc: 'Tracteurs, pelles, bennes',
-                count: machines.length,
+                count: machines.filter(m => m.for_rent !== 0 && m.for_rent !== false).length,
                 icon: (
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>
+                )
+              },
+              {
+                id: 'machines_sale',
+                label: 'Engins en vente',
+                desc: 'Parc vente directe',
+                count: machines.filter(m => m.for_sale == 1 || m.for_sale === true).length,
+                icon: (
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                 )
               },
               {
@@ -749,6 +789,7 @@ function AdminApp() {
                 {activeTab === 'orders' && "Gestion des Commandes"}
                 {activeTab === 'products' && "Catalogue des Pièces de Rechange"}
                 {activeTab === 'machines' && "Parc d'Engins en Location"}
+                {activeTab === 'machines_sale' && "Engins en Vente Directe"}
                 {activeTab === 'brands' && "Gestion des Marques (Page d'Accueil)"}
                 {activeTab === 'site_images' && "Personnalisation & Images du Site"}
               </span>
@@ -804,6 +845,9 @@ function AdminApp() {
                     model: 'E6210F',
                     price_day: 200000,
                     price_month: 4500000,
+                    sale_price: 45000000,
+                    for_rent: 1,
+                    for_sale: 0,
                     specs: 'Capacité godet 3m³ | Moteur Weichai 162 kW',
                     status: 'Disponible',
                     image: 'assets/images/machine_excavator.svg',
@@ -814,6 +858,33 @@ function AdminApp() {
                 className="px-4 py-2 rounded-xl btn-primary-mint text-xs font-black shadow-md flex items-center gap-1.5"
               >
                 <span>+ Nouvel Engin</span>
+              </button>
+            )}
+
+            {activeTab === 'machines_sale' && (
+              <button
+                onClick={() => {
+                  setEditingMachine(null);
+                  setMachForm({
+                    name: '',
+                    type: 'Pelle Mécanique',
+                    brand: 'SDLG',
+                    model: 'E6210F',
+                    price_day: 0,
+                    price_month: 0,
+                    sale_price: 45000000,
+                    for_rent: 0,
+                    for_sale: 1,
+                    specs: 'Capacité godet 1.0 m³ | Moteur Weichai | Neuf / Certifié',
+                    status: 'Disponible',
+                    image: 'assets/images/machine_excavator.svg',
+                    featured: 1
+                  });
+                  setMachineModalOpen(true);
+                }}
+                className="px-4 py-2 rounded-xl btn-primary-mint text-xs font-black shadow-md flex items-center gap-1.5"
+              >
+                <span>+ Ajouter Engin en Vente</span>
               </button>
             )}
 
@@ -1240,8 +1311,8 @@ function AdminApp() {
               
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <h3 className="text-lg font-extrabold text-[#03300D]">Parc d'Engins & Poids Lourds ({machines.length})</h3>
-                  <p className="text-xs text-slate-500">Contrôlez les statuts opérationnels et tarifs de location en Francs CFA.</p>
+                  <h3 className="text-lg font-extrabold text-[#03300D]">Parc d'Engins & Poids Lourds en Location ({machines.filter(m => m.for_rent !== 0 && m.for_rent !== false).length})</h3>
+                  <p className="text-xs text-slate-500">Contrôlez les statuts opérationnels, tarifs de location et activez le statut « En vente » sans doublon.</p>
                 </div>
 
                 <button 
@@ -1254,6 +1325,9 @@ function AdminApp() {
                       model: 'LG956L',
                       price_day: 200000,
                       price_month: 4500000,
+                      sale_price: 45000000,
+                      for_rent: 1,
+                      for_sale: 0,
                       specs: 'Capacité godet 3m³ | Moteur Weichai 162 kW',
                       status: 'Disponible',
                       image: 'assets/images/machine_excavator.svg',
@@ -1268,7 +1342,9 @@ function AdminApp() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {machines.map(mach => (
+                {machines.filter(m => m.for_rent !== 0 && m.for_rent !== false).map(mach => {
+                  const isForSale = mach.for_sale == 1 || mach.for_sale === true;
+                  return (
                   <div key={mach.id} className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
                     <div>
                       <div className="aspect-video bg-[#03300D] p-4 flex items-center justify-center relative">
@@ -1276,6 +1352,11 @@ function AdminApp() {
                         <div className="absolute top-2 left-2 bg-black/60 text-white text-[10px] font-bold px-2 py-0.5 rounded">
                           {mach.brand} • {mach.model}
                         </div>
+                        {isForSale && (
+                          <div className="absolute top-2 right-2 bg-[#81B39D] text-[#011406] text-[10px] font-black px-2.5 py-0.5 rounded-full shadow-sm">
+                            EN VENTE
+                          </div>
+                        )}
                       </div>
 
                       <div className="p-4 space-y-2">
@@ -1316,11 +1397,43 @@ function AdminApp() {
                         </select>
                       </div>
 
+                      {/* Lien direct : Activer / Désactiver En Vente */}
+                      <div className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 ${
+                        isForSale ? 'bg-emerald-50/80 border-emerald-200' : 'bg-slate-50 border-slate-200'
+                      }`}>
+                        <div className="min-w-0">
+                          <div className="text-[10px] font-black uppercase text-[#03300D]">
+                            {isForSale ? '✅ Actif sur « Engins en vente »' : 'Non affiché en vente'}
+                          </div>
+                          {isForSale && (
+                            <div className="text-[10px] text-emerald-700 font-bold truncate">
+                              Prix vente : {mach.sale_price > 0 ? formatFCFA(mach.sale_price) : 'Sur devis'}
+                            </div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleMachineSale(mach)}
+                          className={`px-3 py-1.5 rounded-lg text-[10px] font-black whitespace-nowrap transition-all shadow-sm ${
+                            isForSale
+                              ? 'bg-white text-red-600 border border-red-200 hover:bg-red-50'
+                              : 'bg-[#03300D] text-[#81B39D] hover:bg-[#064d16]'
+                          }`}
+                        >
+                          {isForSale ? 'Désactiver' : 'Activer en vente'}
+                        </button>
+                      </div>
+
                       <div className="flex gap-2">
                         <button 
                           onClick={() => {
                             setEditingMachine(mach);
-                            setMachForm({ ...mach });
+                            setMachForm({
+                              ...mach,
+                              for_rent: mach.for_rent !== undefined ? mach.for_rent : 1,
+                              for_sale: mach.for_sale || 0,
+                              sale_price: mach.sale_price || 0
+                            });
                             setMachineModalOpen(true);
                           }}
                           className="flex-1 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
@@ -1338,11 +1451,178 @@ function AdminApp() {
                     </div>
 
                   </div>
-                ))}
+                  );
+                })}
               </div>
 
             </div>
           )}
+
+          {/* 4B. ONGLET : ENGINS EN VENTE (LIÉ AU PARC LOCATION + AJOUTS VENTE DIRECTE) */}
+          {activeTab === 'machines_sale' && (() => {
+            const saleMachinesList = machines
+              .filter(m => m.for_sale == 1 || m.for_sale === true)
+              .filter(m => !saleSearch || m.name?.toLowerCase().includes(saleSearch.toLowerCase()) || m.brand?.toLowerCase().includes(saleSearch.toLowerCase()) || m.type?.toLowerCase().includes(saleSearch.toLowerCase()));
+            const rentalNotOnSale = machines.filter(m => (m.for_rent !== 0 && m.for_rent !== false) && !(m.for_sale == 1 || m.for_sale === true));
+
+            return (
+              <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 space-y-6 animate-fade-up">
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <div className="inline-flex items-center gap-1.5 bg-[#03300D] text-[#81B39D] text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full mb-1.5">
+                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                      <span>EN VENTE</span>
+                    </div>
+                    <h3 className="text-lg font-extrabold text-[#03300D]">Engins en Vente Directe ({saleMachinesList.length})</h3>
+                    <p className="text-xs text-slate-500">
+                      Tous les engins marqués « En vente » s'affichent automatiquement sur la page publique « Engins en vente » (2 colonnes responsive).
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <input
+                      type="text"
+                      placeholder="Rechercher engin, marque..."
+                      value={saleSearch}
+                      onChange={(e) => setSaleSearch(e.target.value)}
+                      className="px-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-[#81B39D] outline-none"
+                    />
+                    <button
+                      onClick={() => {
+                        setEditingMachine(null);
+                        setMachForm({
+                          name: '',
+                          type: 'Pelle Mécanique',
+                          brand: 'SDLG',
+                          model: 'E6210F',
+                          price_day: 0,
+                          price_month: 0,
+                          sale_price: 45000000,
+                          for_rent: 0,
+                          for_sale: 1,
+                          specs: 'Capacité godet 1.0 m³ | Moteur Weichai | Prêt à travailler',
+                          status: 'Disponible',
+                          image: 'assets/images/machine_excavator.svg',
+                          featured: 1
+                        });
+                        setMachineModalOpen(true);
+                      }}
+                      className="px-4 py-2 rounded-xl btn-primary-mint text-xs font-black shadow-md flex items-center gap-1.5"
+                    >
+                      <span>+ Ajouter un Engin en Vente</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Passerelle rapide depuis le parc Location */}
+                {rentalNotOnSale.length > 0 && (
+                  <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-2.5">
+                    <div className="text-xs font-black text-[#03300D] flex items-center gap-2">
+                      <span>🔗 Activer un engin déjà présent dans « Engins en Location » (sans doublon) :</span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {rentalNotOnSale.map(rm => (
+                        <button
+                          key={rm.id}
+                          type="button"
+                          onClick={() => handleToggleMachineSale(rm)}
+                          className="px-3 py-1.5 rounded-xl bg-white hover:bg-[#03300D] text-[#03300D] hover:text-white border border-emerald-300 text-xs font-bold transition-all shadow-sm flex items-center gap-1.5"
+                        >
+                          <span className="text-emerald-600 font-black">+</span>
+                          <span>{rm.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {saleMachinesList.length === 0 ? (
+                  <div className="p-12 text-center bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
+                    <div className="text-sm font-black text-[#03300D]">Aucun engin activé en vente pour le moment</div>
+                    <p className="text-xs text-slate-500">Cliquez sur « + Ajouter un Engin en Vente » ou activez un engin depuis l'onglet « Engins en Location ».</p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {saleMachinesList.map(mach => (
+                      <div key={mach.id} className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
+                        <div>
+                          {/* Bandeau "EN VENTE" au-dessus */}
+                          <div className="bg-gradient-to-r from-[#03300D] to-[#064d16] px-4 py-2 flex items-center justify-between text-white">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#81B39D]">
+                              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                              <span>EN VENTE</span>
+                            </span>
+                            {(mach.for_rent === 1 || mach.for_rent === true) ? (
+                              <span className="text-[10px] font-bold bg-white/15 px-2.5 py-0.5 rounded-full">Lié à Location</span>
+                            ) : (
+                              <span className="text-[10px] font-bold bg-amber-400/20 text-amber-200 px-2.5 py-0.5 rounded-full">Vente Exclusive</span>
+                            )}
+                          </div>
+
+                          <div className="aspect-video bg-[#03300D] p-4 flex items-center justify-center relative">
+                            <img src={resolveAssetPath(mach.image)} alt={mach.name} className="w-full h-full object-contain" />
+                            <div className="absolute top-2 left-2 bg-black/60 text-white text-[10px] font-bold px-2 py-0.5 rounded">
+                              {mach.brand} • {mach.model}
+                            </div>
+                          </div>
+
+                          <div className="p-4 space-y-2">
+                            <div className="text-[10px] font-extrabold text-[#81B39D] uppercase">{mach.type}</div>
+                            <h4 className="text-sm font-extrabold text-[#03300D]">{mach.name}</h4>
+                            <p className="text-slate-500 text-xs leading-relaxed line-clamp-2">{mach.specs}</p>
+
+                            <div className="bg-emerald-50 p-3 rounded-xl border border-emerald-200 flex items-center justify-between text-xs">
+                              <span className="text-[10px] text-emerald-800 font-bold uppercase">Prix de vente :</span>
+                              <span className="text-sm font-black text-[#03300D]">
+                                {(parseInt(mach.sale_price) || 0) > 0 ? formatFCFA(mach.sale_price) : 'Sur devis'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="p-4 pt-0 space-y-2.5">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleMachineSale(mach)}
+                            className="w-full py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition-colors"
+                          >
+                            Retirer de « En vente »
+                          </button>
+
+                          <div className="flex gap-2">
+                            <button
+                              onClick={() => {
+                                setEditingMachine(mach);
+                                setMachForm({
+                                  ...mach,
+                                  for_rent: mach.for_rent !== undefined ? mach.for_rent : 1,
+                                  for_sale: mach.for_sale || 1,
+                                  sale_price: mach.sale_price || 0
+                                });
+                                setMachineModalOpen(true);
+                              }}
+                              className="flex-1 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
+                            >
+                              Modifier
+                            </button>
+                            <button
+                              onClick={() => handleDeleteMachine(mach)}
+                              className="px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold"
+                              title="Supprimer l'engin"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+              </div>
+            );
+          })()}
 
           {/* 5. ONGLET : GESTION DES MARQUES (BANDES PAGE D'ACCUEIL) */}
           {activeTab === 'brands' && (
@@ -1895,25 +2175,63 @@ function AdminApp() {
                 </div>
               </div>
 
+              <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-3">
+                <div className="text-[11px] font-black uppercase tracking-wider text-[#03300D]">
+                  Diffusion : Location & En Vente
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <label className="flex items-center gap-2 p-2.5 rounded-xl bg-white border border-slate-200 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={machForm.for_rent !== 0 && machForm.for_rent !== false}
+                      onChange={(e) => setMachForm({ ...machForm, for_rent: e.target.checked ? 1 : 0 })}
+                      className="w-4 h-4 accent-[#03300D]"
+                    />
+                    <span className="font-bold text-[#03300D]">Afficher en Location</span>
+                  </label>
+                  <label className="flex items-center gap-2 p-2.5 rounded-xl bg-white border border-emerald-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={machForm.for_sale == 1 || machForm.for_sale === true}
+                      onChange={(e) => setMachForm({ ...machForm, for_sale: e.target.checked ? 1 : 0 })}
+                      className="w-4 h-4 accent-[#03300D]"
+                    />
+                    <span className="font-black text-emerald-800">Mettre « En vente »</span>
+                  </label>
+                </div>
+
+                {(machForm.for_sale == 1 || machForm.for_sale === true) && (
+                  <div>
+                    <label className="block font-bold text-emerald-900 mb-1">Prix de Vente TTC en FCFA</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={machForm.sale_price || 0}
+                      onChange={(e) => setMachForm({ ...machForm, sale_price: parseInt(e.target.value) || 0 })}
+                      placeholder="ex: 45000000 (0 = Sur devis)"
+                      className="w-full px-3 py-2 rounded-xl border border-emerald-300 bg-white outline-none font-black text-[#03300D]"
+                    />
+                  </div>
+                )}
+              </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Tarif Jour en FCFA *</label>
+                  <label className="block font-bold text-slate-700 mb-1">Tarif Jour Location (FCFA)</label>
                   <input 
                     type="number" 
-                    required 
-                    min="1000"
-                    value={machForm.price_day}
+                    min="0"
+                    value={machForm.price_day || 0}
                     onChange={(e) => setMachForm({ ...machForm, price_day: parseInt(e.target.value) || 0 })}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none font-bold text-[#03300D]"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Tarif Mois en FCFA *</label>
+                  <label className="block font-bold text-slate-700 mb-1">Tarif Mois Location (FCFA)</label>
                   <input 
                     type="number" 
-                    required 
-                    min="1000"
-                    value={machForm.price_month}
+                    min="0"
+                    value={machForm.price_month || 0}
                     onChange={(e) => setMachForm({ ...machForm, price_month: parseInt(e.target.value) || 0 })}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none font-bold text-[#03300D]"
                   />
