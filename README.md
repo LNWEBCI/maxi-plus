@@ -54,9 +54,7 @@ Site web professionnel complet pour l'entreprise **MAXI PLUS SARL** (Abidjan, C�
 ### 2. Dashboard Administrateur (`admin/index.php`)
 - **Authentification Sécurisée** :
   - Protection de session PHP avec redirection automatique.
-  - Identifiants configurés par défaut :
-    - **Email** : `admin@maxiplus.ci`
-    - **Mot de passe** : `admin123`
+  - Identifiants : à demander au responsable du site (non publiés ici).
 - **Tableau de Bord / Statistiques (Vue d'ensemble)** :
   - Chiffre d'Affaires total généré en Francs CFA.
   - Nombre total de commandes reçues et commandes en attente.
@@ -117,7 +115,7 @@ Le projet est configuré pour être déployé en 1 clic sur **Vercel** :
 5. Cliquez sur **Deploy** !
 6. Votre site est instantanément en ligne avec les URLs propres :
    - Site public : `https://votre-projet.vercel.app/`
-   - Espace Admin : `https://votre-projet.vercel.app/admin` (Identifiants : `admin@maxiplus.ci` / `admin123`)
+   - Espace Admin : `https://votre-projet.vercel.app/admin`
 
 ---
 

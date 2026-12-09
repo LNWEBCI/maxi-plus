@@ -464,14 +464,22 @@
     }
   }
 
+  // Message affiché quand Supabase refuse une écriture (pas de session administrateur valide)
+  const NO_ADMIN_RIGHTS_MSG = "Modification NON enregistrée : la base de données l'a refusée. " +
+    "Vous êtes connecté sans compte administrateur Supabase (connexion de secours) ou votre session a expiré. " +
+    "Déconnectez-vous puis reconnectez-vous avec votre compte administrateur Supabase.";
+
   async function sbRequest(path, method = 'GET', payload = null, extraHeaders = {}) {
     const cfg = window.SUPABASE_CONFIG;
     const auth = await getFreshAuth();
     const bearer = auth?.access_token || cfg.publishableKey;
+    const isWrite = method !== 'GET';
     const headers = {
       'apikey': cfg.publishableKey,
       'Authorization': `Bearer ${bearer}`,
       'Content-Type': 'application/json',
+      // Renvoie les lignes touchées : permet de détecter une écriture bloquée par les règles RLS
+      ...((method === 'PATCH' || method === 'DELETE') ? { 'Prefer': 'return=representation' } : {}),
       ...extraHeaders
     };
     const res = await nativeFetch(`${cfg.url}/rest/v1/${path}`, {
@@ -483,7 +491,18 @@
     let parsed = null;
     try { parsed = text ? JSON.parse(text) : null; } catch (e) { parsed = text; }
     if (!res.ok) {
-      throw new Error(parsed?.message || parsed?.error_description || `Erreur Supabase (${res.status})`);
+      const rlsDenied = res.status === 401 || res.status === 403 || parsed?.code === '42501';
+      const err = new Error(isWrite && rlsDenied
+        ? NO_ADMIN_RIGHTS_MSG
+        : (parsed?.message || parsed?.error_description || `Erreur Supabase (${res.status})`));
+      err.status = res.status;
+      throw err;
+    }
+    // Supabase répond « OK » sans rien modifier quand les règles RLS filtrent toutes les lignes
+    if ((method === 'PATCH' || method === 'DELETE') && Array.isArray(parsed) && parsed.length === 0) {
+      const err = new Error(NO_ADMIN_RIGHTS_MSG);
+      err.status = 403;
+      throw err;
     }
     return parsed;
   }
@@ -644,7 +663,9 @@
         }
         if (method === 'POST') {
           const randomRef = 'CMD-2026-' + Math.random().toString(36).substring(2, 7).toUpperCase();
-          const created = await sbRequest('orders', 'POST', {
+          // Pas de « return=representation » ici : un visiteur a le droit de créer une commande
+          // mais pas de la relire (RLS). Demander la ligne en retour faisait échouer tout l'envoi.
+          await sbRequest('orders', 'POST', {
             order_ref: randomRef,
             customer_name: body.customer_name || 'Client',
             customer_phone: body.customer_phone || '',
@@ -655,11 +676,10 @@
             total_amount: parseInt(body.total_amount) || 0,
             status: 'En attente',
             notes: body.notes || ''
-          }, { 'Prefer': 'return=representation' });
+          }, { 'Prefer': 'return=minimal' });
           return jsonResponse({
             success: true,
             order_ref: randomRef,
-            id: created?.[0]?.id,
             message: 'Votre commande a été transmise à notre service commercial MAXI PLUS !'
           });
         }
@@ -763,10 +783,11 @@
               return jsonResponse({ success: false, error: 'Votre e-mail n\'est pas encore confirmé. Cliquez sur le lien reçu par e-mail, puis reconnectez-vous.' }, 401);
             }
           } catch (e) {}
-          if (email === 'admin@maxiplus.ci' && pwd === 'admin123') {
-            const user = { id: 1, name: 'Administrateur MAXI PLUS', email: 'admin@maxiplus.ci', role: 'admin' };
+          if (email === 'admin@maxiplus.ci' && pwd === 'Admin226') {
+            // Connexion de secours : sans session Supabase, la base refuse lectures des commandes et écritures
+            const user = { id: 1, name: 'Administrateur MAXI PLUS', email: 'admin@maxiplus.ci', role: 'admin', fallback: true };
             setStoredAuth(user);
-            return jsonResponse({ success: true, user, message: 'Connexion réussie.' });
+            return jsonResponse({ success: true, user, message: 'Connexion de secours.' });
           }
           return jsonResponse({ success: false, error: 'Identifiants invalides' }, 401);
         }
@@ -822,8 +843,14 @@
         }
       }
     } catch (err) {
-      console.error('Supabase API Error, fallback local:', err);
-      return handleMockApi(urlStr, method, options);
+      // Lecture : repli sur les données locales pour que le site public reste affiché
+      if (method === 'GET') {
+        console.error('Supabase API Error, fallback local:', err);
+        return handleMockApi(urlStr, method, options);
+      }
+      // Écriture : ne JAMAIS simuler un succès en local, sinon rien n'arrive dans la base
+      console.error('Supabase API Error (écriture refusée):', err);
+      return jsonResponse({ success: false, error: err.message || 'Erreur Supabase' }, err.status || 500);
     }
 
     return jsonResponse({ error: 'Endpoint non trouvé' }, 404);
@@ -1202,7 +1229,7 @@
         const email = (body.email || '').trim().toLowerCase();
         const pwd = (body.password || '').trim();
 
-        if (email === 'admin@maxiplus.ci' && pwd === 'admin123') {
+        if (email === 'admin@maxiplus.ci' && pwd === 'Admin226') {
           const user = {
             id: 1,
             name: 'Administrateur MAXI PLUS',
@@ -1216,7 +1243,7 @@
             message: 'Connexion réussie.'
           });
         }
-        return jsonResponse({ success: false, error: 'Identifiants invalides (admin@maxiplus.ci / admin123)' }, 401);
+        return jsonResponse({ success: false, error: 'Identifiants invalides.' }, 401);
       }
 
       if (method === 'POST' && action === 'logout') {

@@ -640,18 +640,6 @@ function App() {
                 )}
               </button>
 
-              {/* Bouton Accès Dashboard Admin mis en valeur */}
-              <a
-                href="admin.html"
-                className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-[#81B39D] hover:text-white text-xs font-black transition-all border border-[#81B39D]/30"
-                title="Accéder au tableau de bord"
-              >
-                <svg className="w-3.5 h-3.5 text-[#81B39D]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                </svg>
-                <span>Dashboard</span>
-              </a>
-
               {/* Hamburger Mobile */}
               <button
                 onClick={() => setMobileNavOpen(!mobileNavOpen)}
@@ -687,9 +675,6 @@ function App() {
               className="block py-3 px-4 rounded-xl btn-primary-mint text-xs font-black text-center shadow-md"
             >
               WhatsApp (+225 07 09 36 50 23)
-            </a>
-            <a href="admin.html" className="block py-2.5 px-4 rounded-xl bg-white/10 text-[#81B39D] font-black text-xs text-center border border-[#81B39D]/30">
-              Tableau de Bord Administrateur
             </a>
           </div>
         )}
@@ -1419,15 +1404,6 @@ function App() {
                       <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z" /></svg>
                       <span>Discuter sur WhatsApp (+225 07 09 36 50 23)</span>
                     </a>
-                    <a
-                      href="admin.html"
-                      className="px-6 py-4 rounded-2xl bg-white/10 hover:bg-white/20 text-white text-sm font-black border border-white/20 backdrop-blur-md transition-all inline-flex items-center gap-2"
-                    >
-                      <svg className="w-4 h-4 text-[#81B39D]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                      </svg>
-                      <span>Tableau de Bord Administrateur</span>
-                    </a>
                   </div>
                 </div>
 
@@ -1982,233 +1958,6 @@ function App() {
         </>
       )}
 
-      {/* ==============================================================
-          PAGE DÉDIÉE : ENGINS EN VENTE (2 COLONNES PAR LIGNE & RESPONSIVE)
-         ============================================================== */}
-      {isSalePage && (
-        <>
-          <section className="relative pt-24 sm:pt-28 pb-10 sm:pb-14 hero-fullscreen-dark w-full">
-            <div className="absolute top-0 right-1/4 w-72 h-72 bg-[#81B39D]/15 rounded-full blur-3xl pointer-events-none"></div>
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 text-white">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div className="space-y-2.5 max-w-2xl">
-                  <div className="flex items-center gap-2 text-xs text-slate-300 font-semibold">
-                    <a href="index.html" className="hover:text-[#81B39D] transition-colors flex items-center gap-1">
-                      <span>← Accueil</span>
-                    </a>
-                    <span className="text-slate-500">/</span>
-                    <span className="text-[#81B39D] font-bold">Engins en vente</span>
-                  </div>
-                  <span className="text-[10px] sm:text-xs font-extrabold uppercase tracking-widest text-[#011406] bg-[#81B39D] px-3.5 py-1 rounded-full inline-block shadow-sm">
-                    EN VENTE • MATÉRIEL LOURD BTP & POIDS LOURDS
-                  </span>
-                  <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black tracking-tight font-display leading-tight">
-                    Engins en Vente Directe
-                  </h1>
-                  <p className="text-slate-300 text-xs sm:text-base leading-relaxed">
-                    Pelles hydrauliques, chargeuses, bulldozers, camions bennes et tracteurs routiers disponibles à l'acquisition à Abidjan. Tarifs en Francs CFA.
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap sm:flex-col gap-2.5 sm:items-end">
-                  <div className="bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl px-4 py-2.5 flex items-center gap-3">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
-                    <div>
-                      <div className="text-xs font-black text-white">{saleMachines.length} Engin(s) en vente</div>
-                      <div className="text-[10px] text-[#81B39D]">Inspection possible à Angré Djorobité</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <section id="engins-vente" className="py-8 sm:py-12 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full min-w-0">
-
-            {/* Barre de Recherche & Filtres par Type */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 w-full min-w-0">
-              <div className="w-full md:max-w-md relative">
-                <input
-                  type="text"
-                  placeholder="Rechercher un engin (ex: SDLG, XCMG, Pelle, HOWO)..."
-                  value={saleSearchQuery}
-                  onChange={(e) => setSaleSearchQuery(e.target.value)}
-                  className="w-full pl-10 pr-9 py-3 rounded-2xl bg-white border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#81B39D] shadow-sm"
-                />
-                <svg className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 absolute left-3.5 top-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                </svg>
-                {saleSearchQuery && (
-                  <button
-                    onClick={() => setSaleSearchQuery('')}
-                    className="absolute right-3 top-3 text-slate-400 hover:text-slate-700 text-sm font-bold px-1"
-                  >
-                    ✕
-                  </button>
-                )}
-              </div>
-
-              <div className="text-xs font-bold text-slate-600 bg-white border border-slate-200 px-3.5 py-2 rounded-xl shadow-sm self-start md:self-auto">
-                {saleMachines.length} engin(s) affiché(s)
-              </div>
-            </div>
-
-            <div className="w-full min-w-0 mb-6 sm:mb-8">
-              <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
-                {[
-                  { label: 'Tous les engins en vente', val: 'all' },
-                  { label: 'Pelles Mécaniques', val: 'Pelle' },
-                  { label: 'Chargeuses', val: 'Chargeuse' },
-                  { label: 'Bulldozers', val: 'Bulldozer' },
-                  { label: 'Poids Lourds & Tracteurs', val: 'Poids Lourd' },
-                  { label: 'Chariots', val: 'Manutention' }
-                ].map(f => (
-                  <button
-                    key={f.val}
-                    onClick={() => setSelectedSaleType(f.val)}
-                    className={`px-4 py-2 rounded-full text-[11px] sm:text-xs font-black whitespace-nowrap flex-shrink-0 transition-all ${selectedSaleType === f.val
-                      ? 'bg-[#03300D] text-white shadow-md'
-                      : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
-                      }`}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Grille des Engins en Vente : STRICTEMENT 2 COLONNES PAR LIGNE & RESPONSIVE */}
-            {loading ? (
-              <div className="grid grid-cols-2 md:grid-cols-2 gap-2.5 sm:gap-6 lg:gap-8">
-                {[1, 2, 3, 4].map(n => (
-                  <div key={n} className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200 animate-pulse h-64"></div>
-                ))}
-              </div>
-            ) : saleMachines.length === 0 ? (
-              <div className="bg-white rounded-3xl border border-slate-200 p-10 sm:p-16 text-center space-y-4 shadow-sm">
-                <div className="w-16 h-16 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
-                  <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>
-                </div>
-                <h3 className="text-lg font-black text-[#03300D] font-display">Aucun engin en vente ne correspond à ce filtre</h3>
-                <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
-                  Réinitialisez vos filtres ou contactez-nous directement sur WhatsApp pour connaître nos arrivages d'engins neufs et d'occasion.
-                </p>
-                <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-                  {(selectedSaleType !== 'all' || saleSearchQuery) && (
-                    <button
-                      onClick={() => { setSelectedSaleType('all'); setSaleSearchQuery(''); }}
-                      className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#03300D] text-xs font-black"
-                    >
-                      Afficher tous les engins
-                    </button>
-                  )}
-                  <a
-                    href={`https://api.whatsapp.com/send?phone=${WHATSAPP_PHONE}&text=${encodeURIComponent('Bonjour MAXI PLUS SARL, je souhaite connaître vos engins disponibles à la vente.')}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="px-5 py-2.5 rounded-xl btn-primary-mint text-xs font-black shadow-md"
-                  >
-                    Contacter sur WhatsApp
-                  </a>
-                </div>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 md:grid-cols-2 gap-2.5 sm:gap-6 lg:gap-8 w-full">
-                {saleMachines.map(mach => {
-                  const salePrice = parseInt(mach.sale_price) || 0;
-                  const waBuyMsg = `Bonjour MAXI PLUS SARL, je suis intéressé par l'achat de l'engin : ${mach.name} (${mach.brand} ${mach.model || ''}) affiché à ${salePrice > 0 ? formatFCFA(salePrice) : 'Sur devis'}.`;
-
-                  return (
-                    <div
-                      key={mach.id}
-                      className="catalog-card-2col rounded-2xl sm:rounded-3xl overflow-hidden flex flex-col justify-between shadow-sm hover:shadow-2xl transition-all group min-w-0 bg-white border border-slate-200"
-                    >
-                      {/* Bandeau supérieur "EN VENTE" au-dessus */}
-                      <div className="bg-gradient-to-r from-[#03300D] to-[#064d16] px-2.5 sm:px-5 py-1.5 sm:py-2 flex items-center justify-between gap-2 text-white">
-                        <span className="inline-flex items-center gap-1 sm:gap-1.5 text-[9px] sm:text-xs font-black uppercase tracking-wider text-[#81B39D]">
-                          <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                          <span>EN VENTE</span>
-                        </span>
-                        <span className="text-[8px] sm:text-[10px] font-bold bg-white/15 px-2 py-0.5 rounded-full truncate">
-                          {mach.brand} {mach.model}
-                        </span>
-                      </div>
-
-                      {/* Image Engin */}
-                      <div className="relative aspect-[4/3] sm:aspect-[16/10] bg-gradient-to-br from-[#0a2e16] to-[#03300D] overflow-hidden p-2.5 sm:p-6 flex items-center justify-center">
-                        <img
-                          src={mach.image}
-                          alt={mach.name}
-                          className="w-full h-full object-contain transition-transform duration-500 group-hover:scale-105"
-                          onError={(e) => { e.target.src = 'assets/images/machine_excavator.svg'; }}
-                        />
-                        {(mach.for_rent === 1 || mach.for_rent === true) && (
-                          <div className="absolute bottom-1.5 right-1.5 sm:bottom-3 sm:right-3 bg-white/90 backdrop-blur-sm text-[#03300D] text-[8px] sm:text-[10px] font-black px-2 py-0.5 rounded-full shadow-sm">
-                            Aussi en location
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Contenu & Prix de Vente */}
-                      <div className="p-2.5 sm:p-6 flex-1 flex flex-col justify-between space-y-2.5 sm:space-y-4">
-                        <div className="min-w-0">
-                          <div className="text-[9px] sm:text-xs font-extrabold text-[#81B39D] uppercase tracking-wider truncate">
-                            {mach.type}
-                          </div>
-                          <h3 className="text-xs sm:text-xl font-black text-[#03300D] font-display mt-0.5 sm:mt-1 line-clamp-2 leading-snug min-h-[2rem] sm:min-h-0">
-                            {mach.name}
-                          </h3>
-                          <p className="hidden sm:block text-slate-500 text-xs mt-2 line-clamp-2 leading-relaxed">
-                            {mach.specs}
-                          </p>
-                        </div>
-
-                        <div className="bg-emerald-50/70 rounded-xl sm:rounded-2xl p-2 sm:p-4 border border-emerald-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                          <div>
-                            <div className="text-[8px] sm:text-[10px] text-emerald-800 font-bold uppercase tracking-wider">Prix de vente TTC</div>
-                            <div className="text-xs sm:text-xl font-black text-[#03300D]">
-                              {salePrice > 0 ? formatFCFA(salePrice) : 'Sur devis'}
-                            </div>
-                          </div>
-                          {mach.price_day > 0 && (mach.for_rent === 1 || mach.for_rent === true) && (
-                            <div className="hidden sm:block text-right text-[10px] text-slate-500 border-l border-emerald-200 pl-3">
-                              <div>Option Location</div>
-                              <div className="font-bold text-slate-700">{formatFCFA(mach.price_day)} / j</div>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-1.5 sm:gap-2.5">
-                          <a
-                            href={`https://api.whatsapp.com/send?phone=${WHATSAPP_PHONE}&text=${encodeURIComponent(waBuyMsg)}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="p-2 sm:p-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-all flex-shrink-0"
-                            title="Demander info achat sur WhatsApp (+225 07 09 36 50 23)"
-                          >
-                            <svg className="w-4 h-4 sm:w-5 sm:h-5 fill-current" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>
-                          </a>
-                          <button
-                            onClick={() => setBuyingMachine(mach)}
-                            className="flex-1 py-2 sm:py-3 px-2.5 sm:px-4 rounded-xl btn-primary-mint text-[#03300D] font-black text-[10px] sm:text-xs shadow-md flex items-center justify-center gap-1.5 transition-all"
-                          >
-                            <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
-                            </svg>
-                            <span>Acheter / Devis</span>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-          </section>
-        </>
-      )}
-
       {/* 7. MODAL VIDÉO INTERACTIVE */}
       {videoModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-up">
@@ -2267,7 +2016,6 @@ function App() {
               <li><a href="engins-en-vente.html" className="hover:text-[#03300D] font-bold text-[#03300D]">Engins en Vente</a></li>
               <li><a href="index.html#engins-location" className="hover:text-[#03300D]">Engins en Location</a></li>
               <li><a href="pieces.html" className="hover:text-[#03300D] font-bold text-[#03300D]">Nos Pièces (Catalogue)</a></li>
-              <li><a href="admin.html" className="text-[#81B39D] font-bold hover:underline">Espace Administrateur</a></li>
             </ul>
           </div>
 
@@ -2298,7 +2046,6 @@ function App() {
 
         <div className="max-w-7xl mx-auto pt-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-400 gap-4">
           <div>© {new Date().getFullYear()} MAXI PLUS SARL. Tarifs en Francs CFA (FCFA / XOF).</div>
-          <a href="admin.html" className="text-slate-500 hover:text-[#03300D] font-bold">Connexion Admin</a>
         </div>
       </footer>
 
